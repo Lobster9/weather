@@ -120,6 +120,12 @@
 <header>
   <h1>❄️ Snow &amp; Weather Forecast</h1>
   <span class="sp"></span>
+  <label class="muted" title="How the model's snow water is turned into snow depth">Snow ratio
+    <select id="slr">
+      <option value="ski">Ski-adjusted (by temperature)</option>
+      <option value="model">Model standard (7:1)</option>
+    </select>
+  </label>
   <label class="muted">Model
     <select id="model">
       <option value="best_match">Best match (blend)</option>
@@ -140,7 +146,7 @@
 
 <footer>
   Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).
-  Snowfall is model output (≈7:1 snow-to-liquid ratio) downscaled to each elevation; powder days often beat it.
+  Snowfall is model snow water downscaled to each elevation and converted to snow depth with a temperature-based ratio (about 8:1 near freezing up to 18:1 in very cold air); switch “Snow ratio” to see the model's standard 7:1 figures.
   Snow level is an estimate (freezing level − 1,000 ft). Days after the model forecast come from the GFS ensemble and are low confidence.
   Ski area search and lift data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>; logos are each resort website's icon.
 </footer>
@@ -264,6 +270,7 @@ const state = {
   errors: {},
 };
 try { state.model = localStorage.getItem('snowwx.model') || 'best_match'; } catch(e){}
+state.slr = 'ski'; try { state.slr = localStorage.getItem('snowwx.slr') || 'ski'; } catch(e){}
 try { state.selId = localStorage.getItem('snowwx.sel'); } catch(e){}
 if (!state.locs.find(l=>l.id===state.selId)) state.selId = state.locs[0]?.id || null;
 
@@ -371,24 +378,47 @@ function heightToFt(v, unit){
   return (unit||'m').toLowerCase().startsWith('ft') ? v : v*FT_PER_M;
 }
 
+/* Snow-to-liquid ratio. Open-Meteo's snowfall assumes ~7:1; real snow gets lighter as it gets colder
+   (Wasatch average is roughly 13:1). 'ski' mode converts the model's snow water to snow depth with a
+   temperature-based ratio, similar in spirit to the Kuchera method used by ski forecasters. */
+const SLR_PTS = [[10,18],[20,15],[28,11],[34,8]];   // [temp °F at that elevation, ratio]
+function slrFor(tF){
+  if (tF == null) return 12;
+  if (tF <= SLR_PTS[0][0]) return SLR_PTS[0][1];
+  for (let i=1; i<SLR_PTS.length; i++){
+    const [t0,r0] = SLR_PTS[i-1], [t1,r1] = SLR_PTS[i];
+    if (tF <= t1) return r0 + (r1-r0) * (tF-t0)/(t1-t0);
+  }
+  return SLR_PTS[SLR_PTS.length-1][1];
+}
+// model snowfall (7:1) + temperature -> snowfall in the chosen mode
+function adjSnow(snow, temp){
+  if (state.slr !== 'ski') return snow;
+  return snow.map((v,i) => v == null ? null : (v/7) * slrFor(temp?.[i]));
+}
+
 function analyze(r){
   const H = r.hourly, D = r.daily, hu = r.hourly_units || {};
+  const SN = adjSnow(H.snowfall, H.temperature_2m), SWE = H.snowfall.map(v => v==null ? null : v/7);
   const nowT = r.current?.time || new Date().toISOString().slice(0,16);
   const today = nowT.slice(0,10);
   let ci = H.time.findIndex(t => t > nowT) - 1;
   if (ci < 0) ci = 0;
   const idx = {}; H.time.forEach((t,i)=>idx[t]=i);
+  const byDay = {}; H.time.forEach((t,i)=>{ (byDay[t.slice(0,10)] ||= []).push(i); });
+  const dayTot = d => { const ii = byDay[d] || []; if (!ii.length || ii.every(i=>SN[i]==null)) return D.snowfall_sum[D.time.indexOf(d)] ?? null; return sum(ii.map(i=>SN[i])); };
+  const dayRatio = d => { const ii = byDay[d] || []; const w = sum(ii.map(i=>SWE[i])); return w > 0.003 ? sum(ii.map(i=>SN[i]))/w : null; };
   const N = H.time.length;
   const sumH = (a,b) => { // inclusive a..b; null if window runs past available data
-    if (b >= N || H.snowfall[Math.min(b,N-1)] == null) return null;
-    let s=0; for (let i=Math.max(0,a); i<=b; i++) s += H.snowfall[i]||0; return s;
+    if (b >= N || SN[Math.min(b,N-1)] == null) return null;
+    let s=0; for (let i=Math.max(0,a); i<=b; i++) s += SN[i]||0; return s;
   };
   const totals = {
     p24: sumH(ci-23, ci), n24: sumH(ci+1, ci+24), n3: sumH(ci+1, ci+72), n5: sumH(ci+1, ci+120),
     n7: sumH(ci+1, ci+168), n10: sumH(ci+1, ci+240),
   };
   // furthest available
-  let lastI = ci; for (let i=ci+1;i<N;i++) if (H.snowfall[i]!=null) lastI=i;
+  let lastI = ci; for (let i=ci+1;i<N;i++) if (SN[i]!=null) lastI=i;
   totals.nAll = sumH(ci+1, lastI); totals.allDays = Math.round((lastI-ci)/24);
 
   const days = [];
@@ -397,7 +427,7 @@ function analyze(r){
     const i7 = idx[d+'T07:00'];
     let daySnow=null, nightSnow=null;
     if (i7!=null) {
-      const seg = (a,n) => { const v=H.snowfall.slice(a,a+n); if (v.length<n || v.some(x=>x==null)) return null; return sum(v); };
+      const seg = (a,n) => { const v=SN.slice(a,a+n); if (v.length<n || v.some(x=>x==null)) return null; return sum(v); };
       daySnow = seg(i7, 12); nightSnow = seg(i7+12, 12);
     }
     // snow level: freezing level during precip hours, minus ~1000 ft
@@ -413,7 +443,7 @@ function analyze(r){
     if (D.temperature_2m_max[i]==null && D.snowfall_sum[i]==null) return;
     days.push({
       date:d, code:D.weather_code[i], hi:D.temperature_2m_max[i], lo:D.temperature_2m_min[i],
-      snow:D.snowfall_sum[i], precip:D.precipitation_sum[i], pop:D.precipitation_probability_max?.[i],
+      snow:dayTot(d), ratio:dayRatio(d), precip:D.precipitation_sum[i], pop:D.precipitation_probability_max?.[i],
       wind:D.wind_speed_10m_max[i], gust:D.wind_gusts_10m_max[i], dir:D.wind_direction_10m_dominant[i],
       daySnow, nightSnow, snowLevel, hasPrecip: fl.length>0,
     });
@@ -421,7 +451,7 @@ function analyze(r){
 
   const hours = [];
   for (let i=ci; i<Math.min(N, ci+72); i++) hours.push({
-    t:H.time[i], temp:H.temperature_2m[i], snow:H.snowfall[i], pop:H.precipitation_probability?.[i],
+    t:H.time[i], temp:H.temperature_2m[i], snow:SN[i], ratio:SN[i] > 0 ? SN[i]/SWE[i] : null, pop:H.precipitation_probability?.[i],
     wind:H.wind_speed_10m?.[i], gust:H.wind_gusts_10m?.[i], code:H.weather_code?.[i],
     fl: heightToFt(H.freezing_level_height?.[i], hu.freezing_level_height),
   });
@@ -437,13 +467,14 @@ function analyze(r){
 function analyzeEnsemble(j, nDays){
   const H = j.hourly, keysS = Object.keys(H).filter(k => k==='snowfall' || k.startsWith('snowfall_member'));
   const keysT = Object.keys(H).filter(k => k==='temperature_2m' || k.startsWith('temperature_2m_member'));
+  const ADJ = {}; for (const k of keysS) ADJ[k] = adjSnow(H[k], H[k.replace('snowfall','temperature_2m')] || H.temperature_2m);
   const dates = [...new Set(H.time.map(t=>t.slice(0,10)))].slice(0, nDays);
   const byDate = {}; H.time.forEach((t,i)=>{ (byDate[t.slice(0,10)] ||= []).push(i); });
   const pct = (arr,p) => { const a=[...arr].sort((x,y)=>x-y); if(!a.length) return null; const k=(a.length-1)*p, f=Math.floor(k); return a[f]+(a[Math.min(f+1,a.length-1)]-a[f])*(k-f); };
   const out = [];
   for (const d of dates){
     const ids = byDate[d];
-    const mem = keysS.map(k => { const v=ids.map(i=>H[k][i]); return v.every(x=>x==null) ? null : sum(v); }).filter(v=>v!=null);
+    const mem = keysS.map(k => { const v=ids.map(i=>ADJ[k][i]); return v.every(x=>x==null) ? null : sum(v); }).filter(v=>v!=null);
     if (!mem.length) break;
     const his = keysT.map(k => { const v=ids.map(i=>H[k][i]).filter(x=>x!=null); return v.length?Math.max(...v):null; }).filter(v=>v!=null);
     const los = keysT.map(k => { const v=ids.map(i=>H[k][i]).filter(x=>x!=null); return v.length?Math.min(...v):null; }).filter(v=>v!=null);
@@ -688,7 +719,7 @@ function timelineSvgs(tl, h){
     const labTop = Math.min(Y(d.total||0), d.p90 != null ? Y(d.p90) : Infinity);
     if ((d.total||0) >= 0.3) s += `<text class="lbl" x="${cx}" y="${labTop-5}" text-anchor="middle">${fmtIn(d.total)}</text>`;
     const tip = d.kind === 'det'
-      ? `<b>${dayLabel(d.date)}</b><br>${wmo(d.code)[0]} ${esc(wmo(d.code)[1])}<br>Day (6a–6p): <b>${fmtIn(d.daySnow)}</b><br>Night (6p–6a): <b>${fmtIn(d.nightSnow)}</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}${d.snowLevel!=null&&d.hasPrecip?`<br>Snow level ≈ ${fmtFt(d.snowLevel)}`:''}`
+      ? `<b>${dayLabel(d.date)}</b><br>${wmo(d.code)[0]} ${esc(wmo(d.code)[1])}<br>Day (6a–6p): <b>${fmtIn(d.daySnow)}</b><br>Night (6p–6a): <b>${fmtIn(d.nightSnow)}</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}${d.ratio!=null?`<br>Snow ratio ≈ ${Math.round(d.ratio)}:1 (${d.precip!=null?d.precip.toFixed(2)+'″ water':''})`:''}${d.snowLevel!=null&&d.hasPrecip?`<br>Snow level ≈ ${fmtFt(d.snowLevel)}`:''}`
       : `<b>${dayLabel(d.date)}</b> · long-range outlook<br>Average of ${d.members} runs: <b>${fmtIn(d.total)}</b><br>Likely range (10–90%): ${fmtIn(d.p10)} – ${fmtIn(d.p90)}<br>Chance of 1″+: <b>${Math.round(d.chance1*100)}%</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}`;
     s += `<rect class="hit" x="${i*SLOT}" y="0" width="${SLOT}" height="${h}" data-tip="${esc(tip)}"/>`;
   });
@@ -726,6 +757,7 @@ function renderTimeline(loc, ei, a, status){
         ${row('Snow (night)', d=>sn(d.daySnow==null?null:d.nightSnow), d=>`<span style="font-size:11px">${fmtIn(d.p10)}–${fmtIn(d.p90)}</span>`)}
         ${row('Precip chance', d=>d.pop==null?'—':d.pop+'%', d=>`${Math.round(d.chance1*100)}%<span class="faint" style="font-size:10px"> 1″+</span>`)}
         ${row('Liquid', d=>d.precip==null?'—':d.precip.toFixed(2)+'″')}
+        ${row('Snow ratio', d=>d.ratio==null?'<span class="faint">—</span>':Math.round(d.ratio)+':1')}
         ${row('Snow level', d=>d.snowLevel==null?'—':(d.hasPrecip?fmtFt(d.snowLevel):`<span class="faint">${fmtFt(d.snowLevel)}</span>`))}
         ${row('Wind (mph)', d=>d.wind==null?'—':`${Math.round(d.wind)} <span class="muted">${compass(d.dir)}</span>`)}
         ${row('Gusts (mph)', d=>d.gust==null?'—':Math.round(d.gust))}
@@ -995,6 +1027,8 @@ $('#detail').addEventListener('click', e => {
   if (e.target.id === 'editLoc'){ e.preventDefault(); const l = state.locs.find(x=>x.id===state.selId); showForm(JSON.parse(JSON.stringify(l)), l.id); }
 });
 $('#model').value = state.model;
+$('#slr').value = state.slr;
+$('#slr').onchange = e => { state.slr = e.target.value; try { localStorage.setItem('snowwx.slr', state.slr); } catch(_){} renderCards(); renderDetail(); };
 $('#model').onchange = e => { state.model = e.target.value; try { localStorage.setItem('snowwx.model', state.model); } catch(_){} state.errors = {}; loadAll(false); };
 $('#refresh').onclick = () => loadAll(true);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderDetail, 200); });
