@@ -90,6 +90,28 @@
   .frm{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;align-items:center;margin-top:10px}
   .frm input{width:100%}
   .erow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  /* logos */
+  .logo{display:inline-block;flex:none;border-radius:7px;background:#fff;object-fit:contain;padding:2px;vertical-align:middle}
+  .lc .nmrow{display:flex;align-items:center;gap:8px;padding-right:18px}
+  .lc .nmrow .nm{padding-right:0}
+  .dtitle{display:flex;align-items:center;gap:12px}
+  /* scrolling timeline */
+  .tl{overflow-x:auto;overscroll-behavior-x:contain;border-top:1px solid var(--grid);padding-bottom:4px}
+  .tl-chart{display:flex}
+  .tl-axis{position:sticky;left:0;z-index:2;background:var(--card);flex:none}
+  .tlt{table-layout:fixed;border-collapse:collapse}
+  .tlt th,.tlt td{padding:5px 2px;text-align:center;border-bottom:1px solid var(--grid);font-size:13px;white-space:nowrap;overflow:hidden}
+  .tlt th:first-child,.tlt td:first-child{position:sticky;left:0;background:var(--card);text-align:left;color:var(--muted);font-weight:500;padding-left:0;z-index:1}
+  .tlt th{font-weight:600;font-size:12px;line-height:1.3}
+  .tlt th small{display:block;font-weight:400;color:var(--muted)}
+  .tlt .ico{font-size:21px}
+  .tlt .we{background:rgba(255,255,255,.03)}
+  .tlt .ens{color:var(--muted)}
+  .tlt .ens.first,.tlt th.ens.first{border-left:1px dashed #4a5a80}
+  .tl-top{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .tl-top .nav{margin-left:auto;display:flex;gap:6px}
+  .tl-top .nav button{min-width:44px}
+  .status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
   footer{font-size:12px;color:var(--faint);text-align:center;padding:10px 20px 30px}
   footer a{color:var(--muted)}
 </style>
@@ -119,7 +141,8 @@
 <footer>
   Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).
   Snowfall is model output (≈7:1 snow-to-liquid ratio) downscaled to each elevation; powder days often beat it.
-  Snow level is an estimate (freezing level − 1,000 ft). Days 17+ come from the GFS ensemble and are low confidence.
+  Snow level is an estimate (freezing level − 1,000 ft). Days after the model forecast come from the GFS ensemble and are low confidence.
+  Ski area search and lift data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>; logos are each resort website's icon.
 </footer>
 
 <div id="tip"></div>
@@ -132,9 +155,11 @@
 const DEFAULT_LOCS = [
   {id:'riverton', name:'Riverton, UT', lat:40.5219, lon:-111.9391, elevs:[{label:'Town', ft:4440}]},
   {id:'slc', name:'Salt Lake City, UT', lat:40.7608, lon:-111.8910, elevs:[{label:'City', ft:4226}]},
-  {id:'brighton', name:'Brighton Resort', lat:40.5980, lon:-111.5832, elevs:[{label:'Base', ft:8755},{label:'Mid', ft:9600},{label:'Summit', ft:10500}]},
-  {id:'solitude', name:'Solitude Mountain', lat:40.6199, lon:-111.5919, elevs:[{label:'Base', ft:7988},{label:'Mid', ft:9250},{label:'Summit', ft:10488}]},
+  {id:'brighton', name:'Brighton Resort', lat:40.5980, lon:-111.5832, website:'brightonresort.com', elevs:[{label:'Base', ft:8755},{label:'Mid', ft:9600},{label:'Summit', ft:10500}]},
+  {id:'solitude', name:'Solitude Mountain', lat:40.6199, lon:-111.5919, website:'solitudemountain.com', elevs:[{label:'Base', ft:7988},{label:'Mid', ft:9250},{label:'Summit', ft:10488}]},
 ];
+const LIFT_RE = '^(chair_lift|gondola|cable_car|mixed_lift|drag_lift|t-bar|j-bar|platter)$';
+const SLOT = 66, FIRST = 112; // timeline column widths (px)
 const STORE_KEY = 'snowwx.locations.v1';
 const FT_PER_M = 3.28084;
 
@@ -145,7 +170,6 @@ const state = {
   model: 'best_match',
   data: {},          // `${id}|${model}` -> array of responses (one per elevation)
   ens: {},           // `${id}|${elevIdx}` -> ensemble response
-  ensDays: 21,
   errors: {},
 };
 try { state.model = localStorage.getItem('snowwx.model') || 'best_match'; } catch(e){}
@@ -153,8 +177,28 @@ try { state.selId = localStorage.getItem('snowwx.sel'); } catch(e){}
 if (!state.locs.find(l=>l.id===state.selId)) state.selId = state.locs[0]?.id || null;
 
 function loadLocs(){
-  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (Array.isArray(s) && s.length) return s; } catch(e){}
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (Array.isArray(s) && s.length) {
+      // older saves: give the built-in resorts their website (for the logo)
+      s.forEach(l => { const d = DEFAULT_LOCS.find(x => x.id === l.id); if (d && l.website === undefined && d.website) l.website = d.website; });
+      return s;
+    }
+  } catch(e){}
   return JSON.parse(JSON.stringify(DEFAULT_LOCS));
+}
+function domainOf(w){
+  if (!w) return '';
+  try { return new URL(/^https?:\/\//i.test(w) ? w : 'https://' + w).hostname.replace(/^www\./,''); } catch(e){ return ''; }
+}
+function logoUrl(loc){
+  if (loc.logo) return loc.logo;
+  const d = domainOf(loc.website);
+  return d ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=128` : '';
+}
+function logoHtml(loc, size){
+  const src = logoUrl(loc);
+  return src ? `<img class="logo" src="${esc(src)}" width="${size}" height="${size}" alt="" loading="lazy" onerror="this.remove()">` : '';
 }
 function saveLocs(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state.locs)); } catch(e){} }
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -452,7 +496,7 @@ function renderCards(){
     }
     h += `<div class="lc ${loc.id===state.selId?'sel':''}" data-id="${esc(loc.id)}">
       <button class="x" title="Remove" data-del="${esc(loc.id)}">×</button>
-      <div class="nm">${esc(loc.name)}</div><div class="el">${elevTxt}</div>${body}</div>`;
+      <div class="nmrow">${logoHtml(loc, 26)}<div><div class="nm">${esc(loc.name)}</div><div class="el">${elevTxt}</div></div></div>${body}</div>`;
   }
   h += `<div class="lc add" id="addLoc">＋ Add location</div>`;
   $('#cards').innerHTML = h;
@@ -472,7 +516,7 @@ function renderDetail(){
 
   /* header */
   let h = `<div class="panel"><div class="dhead">
-    <div><h2>${esc(loc.name)}</h2>
+    <div><div class="dtitle">${logoHtml(loc, 40)}<h2>${esc(loc.name)}</h2></div>
       <div class="muted" style="font-size:12px">${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)} · <a href="#" id="editLoc" style="color:var(--muted)">edit elevations</a></div>
       <div class="tabs">${loc.elevs.map((e,i)=>`<button data-elev="${i}" class="${i===ei?'on':''}">${esc(e.label)} · ${fmtFt(e.ft)}</button>`).join('')}</div>
     </div>
@@ -494,29 +538,8 @@ function renderDetail(){
       <td class="muted">${x.depth==null?'—':fmtIn(x.depth)}</td></tr>`).join('')}
     </table></div></div>`;
 
-  /* day/night snow chart */
-  const days = a.days;
-  const tips = days.map(d => `<b>${dayLabel(d.date)}</b><br>Day (6a–6p): <b>${fmtIn(d.daySnow)}</b><br>Night (6p–6a): <b>${fmtIn(d.nightSnow)}</b><br>Daily total: ${fmtIn(d.snow)}<br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}${d.snowLevel!=null&&d.hasPrecip?`<br>Snow level ≈ ${fmtFt(d.snowLevel)}`:''}`);
-  h += `<div class="panel"><h2>Daily snowfall — ${esc(el.label)} (${fmtFt(el.ft)})</h2>
-    <div class="sub">Split into daytime and overnight, like OpenSnow. Overnight = 6pm that day to 6am the next morning.</div>
-    <div class="legend"><span><i style="background:var(--day)"></i>Day 6a–6p</span><span><i style="background:var(--night)"></i>Night 6p–6a</span></div>
-    <div class="chart">${barChart({w:W, h:230, labels:days.map(d=>dayLabel(d.date,true).split(' ')[0]), sublabels:days.map(d=>d.date.slice(5).replace('-','/')),
-      series:[{name:'Day',color:'var(--day)',values:days.map(d=>d.daySnow??d.snow)},{name:'Night',color:'var(--night)',values:days.map(d=>d.daySnow==null?0:d.nightSnow)}], tips})}</div></div>`;
-
-  /* daily table */
-  const row = (label, f) => `<tr><td>${label}</td>${days.map(d=>`<td class="${isWeekend(d.date)?'we':''}">${f(d)}</td>`).join('')}</tr>`;
-  h += `<div class="panel"><h2>Daily forecast</h2><div class="sub">${esc(el.label)} · ${fmtFt(el.ft)}${a.modelElevFt?` (model used ${fmtFt(a.modelElevFt)})`:''}</div><div class="scroll"><table class="dt">
-    <tr><th></th>${days.map(d=>`<th class="${isWeekend(d.date)?'we':''}">${dayLabel(d.date,true)}</th>`).join('')}</tr>
-    ${row('', d=>`<span class="ico" title="${esc(wmo(d.code)[1])}">${wmo(d.code)[0]}</span>`)}
-    ${row('High / Low', d=>`<b>${fmtT(d.hi)}</b> <span class="muted">${fmtT(d.lo)}</span>`)}
-    ${row('Snow (day)', d=>`<b style="color:${(d.daySnow||0)>=0.05?'var(--text)':'var(--faint)'}">${fmtIn(d.daySnow)}</b>`)}
-    ${row('Snow (night)', d=>`<b style="color:${(d.nightSnow||0)>=0.05?'var(--text)':'var(--faint)'}">${fmtIn(d.nightSnow)}</b>`)}
-    ${row('Liquid', d=>d.precip==null?'—':d.precip.toFixed(2)+'″')}
-    ${row('Precip chance', d=>d.pop==null?'—':d.pop+'%')}
-    ${row('Snow level', d=>d.snowLevel==null?'—':(d.hasPrecip?fmtFt(d.snowLevel):`<span class="faint">${fmtFt(d.snowLevel)}</span>`))}
-    ${row('Wind (mph)', d=>d.wind==null?'—':`${Math.round(d.wind)} ${compass(d.dir)}`)}
-    ${row('Gusts (mph)', d=>d.gust==null?'—':Math.round(d.gust))}
-    </table></div></div>`;
+  /* 35-day scrolling timeline (chart + table share columns) */
+  h += `<div class="panel" id="tlPanel"></div>`;
 
   /* hourly next 72h */
   const hrs = a.hours;
@@ -527,39 +550,107 @@ function renderDetail(){
     <div class="chart">${lineChart({w:W, values:hrs.map(x=>x.temp), color:'var(--temp)', labels:hLabels, tips:hTips, refLine:32})}</div>
     <div class="chart">${barChart({w:W, h:150, labels:hLabels, series:[{name:'Snow',color:'var(--day)',values:hrs.map(x=>x.snow)}], tips:hTips, minTop:0.2})}</div></div>`;
 
-  /* extended outlook */
-  h += `<div class="panel" id="extPanel"><h2>Extended outlook — up to ${state.ensDays} days</h2>
-    <div class="sub">GFS ensemble (31 runs) at ${esc(el.label)} ${fmtFt(el.ft)}. Bars = average of all runs; whiskers = 10th–90th percentile range.
-      Show <select id="ensDays"><option value="21" ${state.ensDays===21?'selected':''}>3 weeks</option><option value="35" ${state.ensDays===35?'selected':''}>5 weeks</option></select></div>
-    <div id="ensBody"><div class="msg">Loading ensemble…</div></div></div>`;
 
   box.innerHTML = h;
-  renderEnsemble(loc, ei, W);
+  loadTimeline(loc, ei, a);
 }
 
-async function renderEnsemble(loc, ei, W){
-  const k = `${loc.id}|${ei}`;
-  const target = () => document.getElementById('ensBody');
-  if (!state.ens[k]) {
-    try { state.ens[k] = await fetchEnsemble(loc, loc.elevs[ei].ft); }
-    catch(e){ if (target()) target().innerHTML = `<div class="msg err">Ensemble unavailable: ${esc(e.message)}</div>`; return; }
-    if (state.selId !== loc.id || getElevIdx(loc) !== ei) return; // user moved on
+/* Merge the model forecast (≈16 days) with the GFS ensemble (to ~35 days) */
+function buildTimeline(a, ens){
+  const det = a.days.filter(d => d.snow != null);
+  const out = det.map(d => ({...d, kind:'det',
+    total: d.daySnow != null ? (d.daySnow||0) + (d.nightSnow||0) : (d.snow||0)}));
+  const last = det.length ? det[det.length-1].date : '';
+  if (ens) for (const e of ens) if (e.date > last) out.push({kind:'ens', date:e.date, total:e.mean, p10:e.p10, p90:e.p90, chance1:e.chance1, hi:e.hi, lo:e.lo, members:e.members});
+  return out;
+}
+
+function timelineSvgs(tl, h){
+  const pad = {t:24, b:8}, ph = h - pad.t - pad.b, W = tl.length * SLOT, bw = 30;
+  const maxV = Math.max(1, ...tl.map(d => Math.max(d.total||0, d.p90||0)));
+  const {top, step} = niceScale(maxV);
+  const Y = v => pad.t + ph - (v/top)*ph;
+  let axis = `<svg width="${FIRST}" height="${h}">`;
+  let s = `<svg width="${W}" height="${h}" style="display:block">`;
+  tl.forEach((d,i) => { if (isWeekend(d.date)) s += `<rect x="${i*SLOT}" y="0" width="${SLOT}" height="${h}" fill="rgba(255,255,255,.03)"/>`; });
+  const fe = tl.findIndex(d => d.kind === 'ens');
+  if (fe >= 0) {
+    s += `<line x1="${fe*SLOT}" x2="${fe*SLOT}" y1="0" y2="${h}" stroke="#4a5a80" stroke-dasharray="4 4"/>`;
+    s += `<text x="${fe*SLOT+6}" y="12" style="font-size:10px">Long-range outlook (GFS ensemble) — lower confidence →</text>`;
   }
-  const days = analyzeEnsemble(state.ens[k], state.ensDays);
-  if (!target() || !days.length) return;
-  const weeks = [];
-  for (let i=0;i<days.length;i+=7) weeks.push(days.slice(i,i+7));
-  const tips = days.map((d,i)=>`<b>${dayLabel(d.date)}</b> (day ${i+1})<br>Average: <b>${fmtIn(d.mean)}</b><br>Range (10–90%): ${fmtIn(d.p10)} – ${fmtIn(d.p90)}<br>Chance of 1″+: <b>${Math.round(d.chance1*100)}%</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}`);
-  const every = W/days.length < 34 ? 2 : 1;
-  let h = `<div class="weeks">${weeks.map((w,i)=>`<div><b>${fmtIn(sum(w.map(d=>d.mean)))}</b><span>Week ${i+1} · ${dayLabel(w[0].date).split(', ').pop()}</span></div>`).join('')}
-    <div><b>${fmtIn(sum(days.map(d=>d.mean)))}</b><span>${days.length}-day total (avg)</span></div></div>`;
-  h += `<div class="chart">${barChart({w:W, h:230, labels:days.map(d=>dayLabel(d.date,true).split(' ')[0]), sublabels:days.map(d=>d.date.slice(5).replace('-','/')),
-      series:[{name:'Mean',color:'var(--day)',values:days.map(d=>d.mean)}], whisk:days.map(d=>[d.p10,d.p90]), tips,
-      shadeFrom:16, shadeLabel:'Beyond 16-day forecast — trend only', labelEvery:every})}</div>`;
-  h += `<div class="scroll" style="margin-top:6px"><table class="dt" style="min-width:${Math.max(700, days.length*44)}px">
-    <tr><th>Chance 1″+</th>${days.map(d=>`<td class="${isWeekend(d.date)?'we':''}" style="color:${d.chance1>=.5?'var(--text)':d.chance1>=.2?'var(--muted)':'var(--faint)'}">${Math.round(d.chance1*100)}%</td>`).join('')}</tr>
-    <tr><th>High / Low</th>${days.map(d=>`<td class="${isWeekend(d.date)?'we':''}">${fmtT(d.hi)}<br><span class="muted">${fmtT(d.lo)}</span></td>`).join('')}</tr></table></div>`;
-  target().innerHTML = h;
+  for (let v=0; v<=top+1e-9; v+=step){
+    s += `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>`;
+    axis += `<text x="${FIRST-8}" y="${Y(v)+4}" text-anchor="end">${+v.toFixed(2)}″</text>`;
+  }
+  tl.forEach((d,i) => {
+    const cx = i*SLOT + SLOT/2, x = cx - bw/2;
+    if (d.kind === 'det') {
+      const dv = d.daySnow != null ? (d.daySnow||0) : (d.snow||0), nv = d.daySnow != null ? (d.nightSnow||0) : 0;
+      if (dv > 0) s += nv > 0 ? `<rect x="${x}" y="${Y(dv)}" width="${bw}" height="${Math.max(0, Y(0)-Y(dv))}" fill="var(--day)"/>`
+                              : `<path d="${roundTop(x, Y(dv), bw, Y(0)-Y(dv), 4)}" fill="var(--day)"/>`;
+      if (nv > 0) s += `<path d="${roundTop(x, Y(dv+nv), bw, Math.max(0, Y(dv)-Y(dv+nv)-(dv>0?2:0)), 4)}" fill="var(--night)"/>`;
+    } else {
+      if (d.total > 0) s += `<path d="${roundTop(x, Y(d.total), bw, Y(0)-Y(d.total), 4)}" fill="var(--day)" fill-opacity=".45" stroke="var(--day)" stroke-width="1"/>`;
+      s += `<line x1="${cx}" x2="${cx}" y1="${Y(d.p10||0)}" y2="${Y(d.p90||0)}" stroke="var(--muted)" stroke-width="1.5"/>`;
+      s += `<line x1="${cx-5}" x2="${cx+5}" y1="${Y(d.p90||0)}" y2="${Y(d.p90||0)}" stroke="var(--muted)" stroke-width="1.5"/>`;
+    }
+    const labTop = Math.min(Y(d.total||0), d.p90 != null ? Y(d.p90) : Infinity);
+    if ((d.total||0) >= 0.3) s += `<text class="lbl" x="${cx}" y="${labTop-5}" text-anchor="middle">${fmtIn(d.total)}</text>`;
+    const tip = d.kind === 'det'
+      ? `<b>${dayLabel(d.date)}</b><br>${wmo(d.code)[0]} ${esc(wmo(d.code)[1])}<br>Day (6a–6p): <b>${fmtIn(d.daySnow)}</b><br>Night (6p–6a): <b>${fmtIn(d.nightSnow)}</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}${d.snowLevel!=null&&d.hasPrecip?`<br>Snow level ≈ ${fmtFt(d.snowLevel)}`:''}`
+      : `<b>${dayLabel(d.date)}</b> · long-range outlook<br>Average of ${d.members} runs: <b>${fmtIn(d.total)}</b><br>Likely range (10–90%): ${fmtIn(d.p10)} – ${fmtIn(d.p90)}<br>Chance of 1″+: <b>${Math.round(d.chance1*100)}%</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}`;
+    s += `<rect class="hit" x="${i*SLOT}" y="0" width="${SLOT}" height="${h}" data-tip="${esc(tip)}"/>`;
+  });
+  s += `<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#3a4766"/>`;
+  return {axis: axis + '</svg>', chart: s + '</svg>'};
+}
+
+function renderTimeline(loc, ei, a, status){
+  const panel = document.getElementById('tlPanel'); if (!panel) return;
+  const el = loc.elevs[ei];
+  const ensRaw = state.ens[`${loc.id}|${ei}`];
+  const tl = buildTimeline(a, ensRaw ? analyzeEnsemble(ensRaw, 40) : null);
+  if (!tl.length) { panel.innerHTML = `<div class="msg">No daily data.</div>`; return; }
+  const nDet = tl.filter(d=>d.kind==='det').length;
+  const weeks = []; for (let i=0;i<tl.length;i+=7) weeks.push(tl.slice(i,i+7));
+  const W = tl.length * SLOT;
+  const {axis, chart} = timelineSvgs(tl, 230);
+  const cls = (d,i) => [isWeekend(d.date)?'we':'', d.kind==='ens'?'ens':'', d.kind==='ens'&&tl[i-1]?.kind==='det'?'first':''].join(' ');
+  const row = (label, fDet, fEns) => `<tr><td>${label}</td>${tl.map((d,i)=>`<td class="${cls(d,i)}">${d.kind==='det'?fDet(d):(fEns?fEns(d):'<span class="faint">—</span>')}</td>`).join('')}</tr>`;
+  const sn = v => `<b style="color:${(v||0)>=0.05?'var(--text)':'var(--faint)'}">${fmtIn(v)}</b>`;
+  const old = panel.querySelector('.tl'), keep = old ? old.scrollLeft : 0;
+  panel.innerHTML = `<div class="tl-top"><div><h2>Snowfall &amp; forecast timeline — ${esc(el.label)} (${fmtFt(el.ft)})</h2>
+      <div class="sub">${nDet} days of model forecast${tl.length>nDet?`, then ${tl.length-nDet} days of long-range outlook (average of 31 GFS runs; whiskers show the likely range)`:''}. Scroll sideways for more days.${a.modelElevFt?` Model elevation used: ${fmtFt(a.modelElevFt)}.`:''}</div></div>
+      <div class="nav"><button data-tlnav="-1" aria-label="Earlier days">◀</button><button data-tlnav="1" aria-label="Later days">▶</button></div></div>
+    <div class="weeks">${weeks.map((w,i)=>`<div><b>${fmtIn(sum(w.map(d=>d.total)))}</b><span>${dayLabel(w[0].date).split(', ').pop()} – ${dayLabel(w[w.length-1].date).split(', ').pop()}${w.some(d=>d.kind==='ens')?' · outlook':''}</span></div>`).join('')}</div>
+    <div class="legend"><span><i style="background:var(--day)"></i>Day 6a–6p</span><span><i style="background:var(--night)"></i>Night 6p–6a</span><span><i style="background:var(--day);opacity:.45"></i>Long-range daily average</span></div>
+    <div class="tl">
+      <div class="tl-chart" style="width:${FIRST+W}px"><div class="tl-axis" style="width:${FIRST}px">${axis}</div>${chart}</div>
+      <table class="tlt" style="width:${FIRST+W}px"><colgroup><col style="width:${FIRST}px">${tl.map(()=>`<col style="width:${SLOT}px">`).join('')}</colgroup>
+        <tr><th></th>${tl.map((d,i)=>{const [wd, md] = dayLabel(d.date).split(', '); return `<th class="${cls(d,i)}">${esc(wd)}<small>${esc(md)}</small></th>`;}).join('')}</tr>
+        ${row('', d=>`<span class="ico" title="${esc(wmo(d.code)[1])}">${wmo(d.code)[0]}</span>`, () => `<span class="faint" style="font-size:11px">outlook</span>`)}
+        ${row('High', d=>`<b>${fmtT(d.hi)}</b>`, d=>fmtT(d.hi))}
+        ${row('Low', d=>`<span class="muted">${fmtT(d.lo)}</span>`, d=>fmtT(d.lo))}
+        ${row('Snow (day)', d=>sn(d.daySnow ?? d.snow), d=>`<b>${fmtIn(d.total)}</b>`)}
+        ${row('Snow (night)', d=>sn(d.daySnow==null?null:d.nightSnow), d=>`<span style="font-size:11px">${fmtIn(d.p10)}–${fmtIn(d.p90)}</span>`)}
+        ${row('Precip chance', d=>d.pop==null?'—':d.pop+'%', d=>`${Math.round(d.chance1*100)}%<span class="faint" style="font-size:10px"> 1″+</span>`)}
+        ${row('Liquid', d=>d.precip==null?'—':d.precip.toFixed(2)+'″')}
+        ${row('Snow level', d=>d.snowLevel==null?'—':(d.hasPrecip?fmtFt(d.snowLevel):`<span class="faint">${fmtFt(d.snowLevel)}</span>`))}
+        ${row('Wind (mph)', d=>d.wind==null?'—':`${Math.round(d.wind)} <span class="muted">${compass(d.dir)}</span>`)}
+        ${row('Gusts (mph)', d=>d.gust==null?'—':Math.round(d.gust))}
+      </table>
+    </div>
+    <div class="status">${esc(status||'')}</div>`;
+  panel.querySelector('.tl').scrollLeft = keep;
+}
+
+async function loadTimeline(loc, ei, a){
+  const k = `${loc.id}|${ei}`;
+  if (state.ens[k]) { renderTimeline(loc, ei, a); return; }
+  renderTimeline(loc, ei, a, 'Loading the long-range outlook…');
+  try { state.ens[k] = await fetchEnsemble(loc, loc.elevs[ei].ft); }
+  catch(e){ if (state.selId===loc.id && getElevIdx(loc)===ei) renderTimeline(loc, ei, a, 'Long-range outlook unavailable right now: ' + e.message); return; }
+  if (state.selId === loc.id && getElevIdx(loc) === ei) renderTimeline(loc, ei, a);
 }
 
 /* ------------------------------------------------------------------ */
@@ -588,32 +679,105 @@ function openModal(html){ $('#mbox').innerHTML = html; $('#modal').style.display
 function closeModal(){ $('#modal').style.display='none'; }
 $('#modal').addEventListener('click', e => { if (e.target.id==='modal') closeModal(); });
 
-function showAdd(){
-  openModal(`<h3>Add a location</h3>
-    <div style="display:flex;gap:8px"><input id="q" placeholder="Town or resort name, e.g. Alta, Park City" style="flex:1"><button class="primary" id="qgo">Search</button></div>
-    <div id="qres" style="margin-top:10px"></div>
-    <div class="faint" style="font-size:12px;margin-top:8px">Or <a href="#" id="manual" style="color:var(--muted)">enter coordinates manually</a>.</div>`);
-  const go = async () => {
-    const q = $('#q').value.trim(); if (!q) return;
-    $('#qres').innerHTML = '<div class="muted">Searching…</div>';
-    try {
-      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({name:q, count:10, language:'en', format:'json'}));
-      const j = await r.json(); const res = j.results || [];
-      if (!res.length){ $('#qres').innerHTML = '<div class="muted">No matches. Try a nearby town name, or enter coordinates manually.</div>'; return; }
-      $('#qres').innerHTML = res.map((x,i)=>`<div class="res" data-i="${i}"><b>${esc(x.name)}</b> <span class="muted">${esc([x.admin1,x.country].filter(Boolean).join(', '))}</span><br>
-        <span class="faint" style="font-size:12px">${x.latitude.toFixed(3)}, ${x.longitude.toFixed(3)} · ${x.elevation!=null?fmtFt(x.elevation*FT_PER_M):'elev ?'}</span></div>`).join('');
-      $('#qres').querySelectorAll('.res').forEach(el => el.onclick = () => {
-        const x = res[+el.dataset.i];
-        const st = x.admin1_code || x.admin1 || x.country_code || '';
-        showForm({name: `${x.name}${st?', '+st:''}`, lat:x.latitude, lon:x.longitude, elevs:[{label:'Base', ft:Math.round((x.elevation||0)*FT_PER_M)}]});
-      });
-    } catch(e){ $('#qres').innerHTML = `<div class="err">Search failed: ${esc(e.message)}</div>`; }
-  };
-  $('#qgo').onclick = go; $('#q').onkeydown = e => { if (e.key==='Enter') go(); }; $('#q').focus();
-  $('#manual').onclick = e => { e.preventDefault(); showForm({name:'', lat:'', lon:'', elevs:[{label:'Base', ft:''}]}); };
+/* --- search: Open-Meteo geocoding + OpenStreetMap (finds ski areas by name) --- */
+async function searchPlaces(q){
+  const [om, nm] = await Promise.allSettled([
+    fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({name:q, count:8, language:'en', format:'json'})).then(r=>r.json()),
+    fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({q, format:'jsonv2', limit:8, extratags:1})).then(r=>r.json()),
+  ]);
+  const out = [];
+  if (nm.status === 'fulfilled' && Array.isArray(nm.value)) for (const x of nm.value) {
+    const parts = (x.display_name||'').split(',').map(s=>s.trim());
+    const ski = x.type === 'winter_sports' || (x.category === 'landuse' && /ski|resort/i.test(x.name||''));
+    out.push({ name: x.name || parts[0], sub: parts.slice(1,4).join(', '), lat:+x.lat, lon:+x.lon, ski,
+      website: x.extratags?.website || x.extratags?.['contact:website'] || '',
+      osm: (x.osm_type === 'way' || x.osm_type === 'relation') ? {type:x.osm_type, id:x.osm_id} : null,
+      state: parts.find(p => /^(Utah|Colorado|Wyoming|Idaho|Montana|California|Nevada|Oregon|Washington|Vermont|New Hampshire|Maine|New York|New Mexico|Arizona|Alaska|Michigan)$/.test(p)) || '' });
+  }
+  if (om.status === 'fulfilled') for (const x of (om.value.results || [])) {
+    if (out.some(o => Math.abs(o.lat-x.latitude) < 0.01 && Math.abs(o.lon-x.longitude) < 0.01 && !o.ski)) continue;
+    out.push({ name:x.name, sub:[x.admin1, x.country].filter(Boolean).join(', '), lat:x.latitude, lon:x.longitude, ski:false,
+      elevFt: x.elevation != null ? Math.round(x.elevation*FT_PER_M) : null, state: x.admin1_code || x.admin1 || '' });
+  }
+  return out.sort((a,b) => (b.ski?1:0) - (a.ski?1:0));
 }
 
-function showForm(loc, editId){
+/* --- ski area lookup: OpenStreetMap lifts -> lowest / highest lift station elevations --- */
+async function overpass(query){
+  const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:new URLSearchParams({data:query})});
+  if (!r.ok) throw new Error('OpenStreetMap lookup failed (HTTP ' + r.status + ')');
+  return (await r.json()).elements || [];
+}
+function nameScore(a, b){
+  const t = s => (s||'').toLowerCase().replace(/ski|resort|area|mountain|the/g,' ').split(/\W+/).filter(w=>w.length>2);
+  const A = t(a), B = new Set(t(b)); return A.filter(w=>B.has(w)).length;
+}
+async function detectResort({lat, lon, name, osm}){
+  let areaSel = osm ? `${osm.type==='way'?'way':'rel'}(${osm.id})` : null, area = null;
+  if (!areaSel) {
+    const near = await overpass(`[out:json][timeout:25];(way[landuse=winter_sports](around:3000,${lat},${lon});rel[landuse=winter_sports](around:3000,${lat},${lon}););out tags center;`);
+    const named = near.filter(e => e.tags?.name);
+    if (named.length) {
+      const dist = e => Math.hypot((e.center?.lat??lat)-lat, ((e.center?.lon??lon)-lon)*Math.cos(lat*Math.PI/180));
+      named.sort((x,y) => (nameScore(name, y.tags.name) - nameScore(name, x.tags.name)) || (dist(x) - dist(y)));
+      area = named[0]; areaSel = `${area.type==='way'?'way':'rel'}(${area.id})`;
+    }
+  }
+  let lifts = [];
+  if (areaSel) {
+    const els = await overpass(`[out:json][timeout:25];${areaSel}->.s;.s out tags center;.s map_to_area->.r;way(area.r)[aerialway~"${LIFT_RE}"];out geom;`);
+    area = els.find(e => e.tags?.landuse === 'winter_sports') || area;
+    lifts = els.filter(e => e.tags?.aerialway && e.geometry?.length > 1);
+  }
+  if (!lifts.length) {
+    const c = area?.center || {lat, lon};
+    lifts = (await overpass(`[out:json][timeout:25];way[aerialway~"${LIFT_RE}"](around:2000,${c.lat},${c.lon});out geom;`)).filter(e => e.geometry?.length > 1);
+  }
+  const res = { name: area?.tags?.name || '', website: area?.tags?.website || area?.tags?.['contact:website'] || '',
+                lat: area?.center?.lat ?? lat, lon: area?.center?.lon ?? lon, lifts: lifts.length };
+  if (!lifts.length) return res;
+  const pts = lifts.slice(0, 50).flatMap(l => [l.geometry[0], l.geometry[l.geometry.length-1]]);
+  const r = await fetch('https://api.open-meteo.com/v1/elevation?' + new URLSearchParams({
+    latitude: pts.map(p=>p.lat.toFixed(5)).join(','), longitude: pts.map(p=>p.lon.toFixed(5)).join(',') }));
+  const ele = (await r.json()).elevation || [];
+  const lows = [], highs = [];
+  for (let i=0; i<ele.length; i+=2) { lows.push(Math.min(ele[i], ele[i+1])); highs.push(Math.max(ele[i], ele[i+1])); }
+  res.base = Math.round(Math.min(...lows) * FT_PER_M);
+  res.summit = Math.round(Math.max(...highs) * FT_PER_M);
+  res.mid = Math.round((res.base + res.summit) / 2 / 10) * 10;
+  // put the forecast point at the middle of the lift network
+  res.lat = sum(pts.map(p=>p.lat)) / pts.length; res.lon = sum(pts.map(p=>p.lon)) / pts.length;
+  return res;
+}
+
+function showAdd(){
+  openModal(`<h3>Add a location</h3>
+    <div style="display:flex;gap:8px"><input id="q" placeholder="Resort or town, e.g. Alta, Snowbird, Park City" style="flex:1"><button class="primary" id="qgo">Search</button></div>
+    <div id="qres" style="margin-top:10px"></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Ski areas are marked ⛷. Or <a href="#" id="manual" style="color:var(--muted)">enter coordinates manually</a>.</div>`);
+  let busy = false;
+  const go = async () => {
+    const q = $('#q').value.trim(); if (!q || busy) return; busy = true;
+    $('#qres').innerHTML = '<div class="muted">Searching…</div>';
+    try {
+      const res = await searchPlaces(q);
+      if (!res.length){ $('#qres').innerHTML = '<div class="muted">No matches. Try another spelling or a nearby town.</div>'; return; }
+      $('#qres').innerHTML = res.map((x,i)=>`<div class="res" data-i="${i}"><b>${x.ski?'⛷ ':''}${esc(x.name)}</b> <span class="muted">${esc(x.sub)}</span><br>
+        <span class="faint" style="font-size:12px">${x.lat.toFixed(3)}, ${x.lon.toFixed(3)}${x.elevFt!=null?' · '+fmtFt(x.elevFt):''}${x.ski?' · ski area':''}</span></div>`).join('');
+      $('#qres').querySelectorAll('.res').forEach(el => el.onclick = () => {
+        const x = res[+el.dataset.i];
+        const nm = x.ski || !x.state ? x.name : `${x.name}, ${x.state.length===2 ? x.state : x.state}`;
+        const elevs = x.elevFt != null ? [{label:'Elevation', ft:x.elevFt}] : [];
+        showForm({name:nm, lat:+x.lat.toFixed(4), lon:+x.lon.toFixed(4), website:domainOf(x.website), elevs}, null, {auto:true, osm:x.osm, ski:x.ski});
+      });
+    } catch(e){ $('#qres').innerHTML = `<div class="err">Search failed: ${esc(e.message)}</div>`; }
+    finally { busy = false; }
+  };
+  $('#qgo').onclick = go; $('#q').onkeydown = e => { if (e.key==='Enter') go(); }; $('#q').focus();
+  $('#manual').onclick = e => { e.preventDefault(); showForm({name:'', lat:'', lon:'', elevs:[]}); };
+}
+
+function showForm(loc, editId, opts={}){
   const labels = ['Base','Mid','Summit'];
   const rows = [0,1,2].map(i => { const e = loc.elevs[i] || {}; return `<input data-l="${i}" value="${esc(e.label ?? labels[i])}" placeholder="Label"><input data-f="${i}" type="number" value="${esc(e.ft ?? '')}" placeholder="${i?'optional':'feet'}">`; });
   openModal(`<h3>${editId?'Edit':'Add'} location</h3>
@@ -624,23 +788,53 @@ function showForm(loc, editId){
       <label>Elevation 1</label><div class="erow">${rows[0]}</div>
       <label>Elevation 2</label><div class="erow">${rows[1]}</div>
       <label>Elevation 3</label><div class="erow">${rows[2]}</div>
+      <label>Website</label><input id="fWeb" value="${esc(loc.website||'')}" placeholder="e.g. alta.com (used for the logo)">
+      <label>Logo URL</label><input id="fLogo" value="${esc(loc.logo||'')}" placeholder="optional — overrides the website icon">
     </div>
-    <div class="faint" style="font-size:12px;margin-top:8px">Elevations in feet. For a ski resort, enter base, mid and summit to compare snow totals up the mountain. Leave extra rows blank for a town.</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span id="fLogoPrev"></span><button id="fDetect">⛷ Look up ski area (lifts, base &amp; summit, website)</button></div>
+    <div class="status" id="fStatus"></div>
+    <div class="faint" style="font-size:12px;margin-top:4px">Elevations in feet. Base and summit come from the lowest and highest lift stations in OpenStreetMap — check them against the resort's trail map. Leave extra rows blank for a town.</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button id="fCancel">Cancel</button><button class="primary" id="fSave">Save</button></div>`);
+  const prev = () => { $('#fLogoPrev').innerHTML = logoHtml({website:$('#fWeb').value, logo:$('#fLogo').value.trim()}, 36); };
+  $('#fWeb').oninput = prev; $('#fLogo').oninput = prev; prev();
+  const setRow = (i, label, ft) => { $(`[data-l="${i}"]`).value = label; $(`[data-f="${i}"]`).value = ft ?? ''; };
+  const detect = async (osm, quiet) => {
+    const lat = parseFloat($('#fLat').value), lon = parseFloat($('#fLon').value);
+    if (isNaN(lat) || isNaN(lon)) { $('#fStatus').textContent = 'Enter coordinates first.'; return; }
+    $('#fDetect').disabled = true; $('#fStatus').textContent = 'Looking up ski lifts on OpenStreetMap…';
+    try {
+      const r = await detectResort({lat, lon, name:$('#fName').value, osm});
+      if (r.base != null) {
+        setRow(0,'Base',r.base); setRow(1,'Mid',r.mid); setRow(2,'Summit',r.summit);
+        $('#fLat').value = r.lat.toFixed(4); $('#fLon').value = r.lon.toFixed(4);
+        if (r.name && (!$('#fName').value || opts.ski)) $('#fName').value = r.name;
+        if (r.website && !$('#fWeb').value) $('#fWeb').value = domainOf(r.website);
+        prev();
+        $('#fStatus').textContent = `Found ${r.name ? r.name + ' — ' : ''}${r.lifts} lift${r.lifts===1?'':'s'}: base ${fmtFt(r.base)}, summit ${fmtFt(r.summit)}.${r.website?'':' No website listed — add one for a logo.'}`;
+      } else {
+        if (r.website && !$('#fWeb').value) { $('#fWeb').value = domainOf(r.website); prev(); }
+        $('#fStatus').textContent = quiet ? '' : 'No ski lifts found near these coordinates. Enter elevations by hand.';
+      }
+    } catch(e){ $('#fStatus').textContent = 'Lookup failed: ' + e.message + '. Enter elevations by hand.'; }
+    finally { $('#fDetect').disabled = false; }
+  };
+  $('#fDetect').onclick = () => detect(null, false);
+  if (opts.auto) detect(opts.osm, !opts.ski);
   $('#fCancel').onclick = closeModal;
   $('#fSave').onclick = () => {
     const name = $('#fName').value.trim(), lat = parseFloat($('#fLat').value), lon = parseFloat($('#fLon').value);
+    const website = domainOf($('#fWeb').value.trim()), logo = $('#fLogo').value.trim();
     const elevs = [0,1,2].map(i => ({label: $(`[data-l="${i}"]`).value.trim() || labels[i], ft: parseFloat($(`[data-f="${i}"]`).value)}))
                          .filter(e => !isNaN(e.ft)).sort((a,b)=>a.ft-b.ft);
     if (!name || isNaN(lat) || isNaN(lon) || !elevs.length){ alertBox('Please enter a name, coordinates and at least one elevation.'); return; }
     if (editId){
-      const l = state.locs.find(x=>x.id===editId); Object.assign(l, {name, lat, lon, elevs});
+      const l = state.locs.find(x=>x.id===editId); Object.assign(l, {name, lat, lon, elevs, website, logo});
       Object.keys(state.data).forEach(k=>{ if (k.startsWith(editId+'|')) delete state.data[k]; });
       Object.keys(state.ens).forEach(k=>{ if (k.startsWith(editId+'|')) delete state.ens[k]; });
       delete state.elevIdx[editId];
     } else {
       const id = 'loc' + Date.now().toString(36);
-      state.locs.push({id, name, lat, lon, elevs}); state.selId = id;
+      state.locs.push({id, name, lat, lon, elevs, website, logo}); state.selId = id;
     }
     saveLocs(); closeModal(); persistSel(); loadAll(false);
   };
@@ -668,10 +862,9 @@ $('#cards').addEventListener('click', e => {
 $('#detail').addEventListener('click', e => {
   const b = e.target.closest('[data-elev]');
   if (b){ state.elevIdx[state.selId] = +b.dataset.elev; renderDetail(); return; }
+  const nav = e.target.closest('[data-tlnav]');
+  if (nav){ const sc = document.querySelector('#tlPanel .tl'); if (sc) sc.scrollBy({left: +nav.dataset.tlnav * SLOT * 7, behavior:'smooth'}); return; }
   if (e.target.id === 'editLoc'){ e.preventDefault(); const l = state.locs.find(x=>x.id===state.selId); showForm(JSON.parse(JSON.stringify(l)), l.id); }
-});
-$('#detail').addEventListener('change', e => {
-  if (e.target.id === 'ensDays'){ state.ensDays = +e.target.value; const loc = state.locs.find(l=>l.id===state.selId); renderEnsemble(loc, getElevIdx(loc), Math.max(320, $('#detail').clientWidth - 34)); }
 });
 $('#model').value = state.model;
 $('#model').onchange = e => { state.model = e.target.value; try { localStorage.setItem('snowwx.model', state.model); } catch(_){} state.errors = {}; loadAll(false); };
