@@ -159,6 +159,97 @@ const DEFAULT_LOCS = [
   {id:'solitude', name:'Solitude Mountain', lat:40.6199, lon:-111.5919, website:'solitudemountain.com', elevs:[{label:'Base', ft:7988},{label:'Mid', ft:9250},{label:'Summit', ft:10488}]},
 ];
 const LIFT_RE = '^(chair_lift|gondola|cable_car|mixed_lift|drag_lift|t-bar|j-bar|platter)$';
+/* Built-in ski area directory: [name, search aliases, region, lat, lon, base ft, summit ft, website]
+   Elevations are resorts' published lift-served base / summit figures. */
+const RESORTS = [
+  ['Alta Ski Area','alta','Utah',40.5884,-111.6386,8530,10550,'alta.com'],
+  ['Snowbird','snowbird bird','Utah',40.5810,-111.6566,7760,11000,'snowbird.com'],
+  ['Brighton Resort','brighton','Utah',40.5980,-111.5832,8755,10500,'brightonresort.com'],
+  ['Solitude Mountain','solitude','Utah',40.6199,-111.5919,7988,10488,'solitudemountain.com'],
+  ['Park City Mountain','park city pcmr canyons','Utah',40.6514,-111.5080,6800,10026,'parkcitymountain.com'],
+  ['Deer Valley','deer valley','Utah',40.6374,-111.4783,6570,9570,'deervalley.com'],
+  ['Snowbasin','snowbasin','Utah',41.2160,-111.8569,6391,9350,'snowbasin.com'],
+  ['Powder Mountain','powder mountain pow mow','Utah',41.3790,-111.7807,6900,9422,'powdermountain.com'],
+  ['Sundance Mountain Resort','sundance','Utah',40.3934,-111.5880,6100,8250,'sundanceresort.com'],
+  ['Brian Head','brian head','Utah',37.7021,-112.8499,9600,11307,'brianhead.com'],
+  ['Beaver Mountain','beaver mountain the beav','Utah',41.9681,-111.5442,7200,8860,'skithebeav.com'],
+  ['Eagle Point','eagle point','Utah',38.3195,-112.3836,9100,10600,'eaglepointresort.com'],
+  ['Nordic Valley','nordic valley','Utah',41.3101,-111.8647,5400,6400,'nordicvalley.com'],
+  ['Cherry Peak','cherry peak','Utah',41.9283,-111.7535,5775,7050,'cherrypeakresort.com'],
+  ['Vail','vail','Colorado',39.6061,-106.3550,8120,11570,'vail.com'],
+  ['Beaver Creek','beaver creek','Colorado',39.6042,-106.5165,8100,11440,'beavercreek.com'],
+  ['Breckenridge','breckenridge breck','Colorado',39.4817,-106.0384,9600,12998,'breckenridge.com'],
+  ['Keystone','keystone','Colorado',39.6045,-105.9440,9280,12408,'keystoneresort.com'],
+  ['Arapahoe Basin','arapahoe basin a-basin abasin','Colorado',39.6426,-105.8719,10520,13050,'arapahoebasin.com'],
+  ['Copper Mountain','copper','Colorado',39.5022,-106.1511,9712,12313,'coppercolorado.com'],
+  ['Winter Park','winter park mary jane','Colorado',39.8868,-105.7625,9000,12060,'winterparkresort.com'],
+  ['Steamboat','steamboat','Colorado',40.4572,-106.8045,6900,10568,'steamboat.com'],
+  ['Snowmass','snowmass aspen','Colorado',39.2084,-106.9490,8104,12510,'aspensnowmass.com'],
+  ['Aspen Mountain','aspen mountain ajax','Colorado',39.1863,-106.8183,7945,11212,'aspensnowmass.com'],
+  ['Aspen Highlands','aspen highlands','Colorado',39.1820,-106.8556,8040,12392,'aspensnowmass.com'],
+  ['Telluride','telluride','Colorado',37.9375,-107.8123,8725,13150,'tellurideskiresort.com'],
+  ['Crested Butte','crested butte cb','Colorado',38.8991,-106.9650,9375,12162,'skicb.com'],
+  ['Wolf Creek','wolf creek','Colorado',37.4747,-106.7932,10300,11904,'wolfcreekski.com'],
+  ['Loveland','loveland','Colorado',39.6800,-105.8979,10800,13010,'skiloveland.com'],
+  ['Eldora','eldora','Colorado',39.9372,-105.5827,9200,10800,'eldora.com'],
+  ['Purgatory','purgatory durango','Colorado',37.6303,-107.8139,8793,10822,'purgatory.ski'],
+  ['Monarch Mountain','monarch','Colorado',38.5121,-106.3320,10790,11952,'skimonarch.com'],
+  ['Jackson Hole','jackson hole jhmr teton village','Wyoming',43.5875,-110.8279,6311,10450,'jacksonhole.com'],
+  ['Grand Targhee','grand targhee targhee','Wyoming',43.7903,-110.9576,7851,9862,'grandtarghee.com'],
+  ['Sun Valley','sun valley bald mountain','Idaho',43.6713,-114.3667,5750,9150,'sunvalley.com'],
+  ['Bogus Basin','bogus basin','Idaho',43.7643,-116.1029,5790,7582,'bogusbasin.org'],
+  ['Schweitzer','schweitzer','Idaho',48.3677,-116.6229,4700,6400,'schweitzer.com'],
+  ['Big Sky','big sky lone peak','Montana',45.2857,-111.4012,6800,11166,'bigskyresort.com'],
+  ['Bridger Bowl','bridger bowl','Montana',45.8174,-110.8966,6100,8700,'bridgerbowl.com'],
+  ['Whitefish Mountain','whitefish big mountain','Montana',48.4816,-114.3556,4464,6817,'skiwhitefish.com'],
+  ['Palisades Tahoe','palisades squaw olympic valley alpine meadows','California',39.1970,-120.2357,6200,9050,'palisadestahoe.com'],
+  ['Heavenly','heavenly tahoe','California',38.9353,-119.9400,6540,10067,'skiheavenly.com'],
+  ['Northstar','northstar','California',39.2746,-120.1210,6330,8610,'northstarcalifornia.com'],
+  ['Kirkwood','kirkwood','California',38.6850,-120.0652,7800,9876,'kirkwood.com'],
+  ['Sugar Bowl','sugar bowl','California',39.3040,-120.3340,6883,8383,'sugarbowl.com'],
+  ['Sierra-at-Tahoe','sierra at tahoe','California',38.7990,-120.0808,6640,8852,'sierraattahoe.com'],
+  ['Mammoth Mountain','mammoth','California',37.6308,-119.0326,7953,11053,'mammothmountain.com'],
+  ['Mt. Rose','mt rose mount rose','Nevada',39.3149,-119.8856,8260,9700,'skirose.com'],
+  ['Crystal Mountain','crystal','Washington',46.9282,-121.5045,4400,7012,'crystalmountainresort.com'],
+  ['Stevens Pass','stevens pass','Washington',47.7448,-121.0890,4061,5845,'stevenspass.com'],
+  ['Mt. Baker','mt baker mount baker','Washington',48.8570,-121.6650,3500,5089,'mtbaker.us'],
+  ['Mt. Bachelor','mt bachelor mount bachelor','Oregon',43.9792,-121.6886,5700,9065,'mtbachelor.com'],
+  ['Timberline','timberline mt hood','Oregon',45.3311,-121.7110,4850,8540,'timberlinelodge.com'],
+  ['Mt. Hood Meadows','mt hood meadows','Oregon',45.3318,-121.6650,4523,7300,'skihood.com'],
+  ['Taos Ski Valley','taos','New Mexico',36.5960,-105.4545,9207,12481,'skitaos.com'],
+  ['Arizona Snowbowl','snowbowl flagstaff','Arizona',35.3306,-111.7110,9200,11500,'snowbowl.ski'],
+  ['Alyeska','alyeska girdwood','Alaska',60.9700,-149.0983,250,3939,'alyeskaresort.com'],
+  ['Whistler Blackcomb','whistler blackcomb','British Columbia',50.1150,-122.9486,2214,7494,'whistlerblackcomb.com'],
+  ['Revelstoke','revelstoke','British Columbia',50.9585,-118.1631,1680,7300,'revelstokemountainresort.com'],
+  ['Kicking Horse','kicking horse golden','British Columbia',51.2975,-117.0478,3900,8033,'kickinghorseresort.com'],
+  ['Red Mountain','red mountain rossland','British Columbia',49.1022,-117.8197,3888,6807,'redresort.com'],
+  ['Big White','big white','British Columbia',49.7258,-118.9286,4950,7606,'bigwhite.com'],
+  ['Sun Peaks','sun peaks','British Columbia',50.8833,-119.8833,3930,7060,'sunpeaksresort.com'],
+  ['Lake Louise','lake louise','Alberta',51.4419,-116.1622,5400,8650,'skilouise.com'],
+  ['Sunshine Village','sunshine banff','Alberta',51.0784,-115.7731,5440,8954,'skibanff.com'],
+  ['Stowe','stowe','Vermont',44.5303,-72.7814,1559,3719,'stowe.com'],
+  ['Killington','killington','Vermont',43.6045,-72.8201,1165,4241,'killington.com'],
+  ['Jay Peak','jay peak','Vermont',44.9379,-72.5045,1815,3968,'jaypeakresort.com'],
+  ['Sugarbush','sugarbush','Vermont',44.1359,-72.8944,1483,4083,'sugarbush.com'],
+  ['Mad River Glen','mad river glen','Vermont',44.2022,-72.9175,1600,3637,'madriverglen.com'],
+  ['Sugarloaf','sugarloaf','Maine',45.0314,-70.3131,1417,4237,'sugarloaf.com'],
+  ['Sunday River','sunday river','Maine',44.4734,-70.8569,800,3140,'sundayriver.com'],
+  ['Whiteface','whiteface lake placid','New York',44.3659,-73.9026,1220,4650,'whiteface.com'],
+];
+const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+function parseCoord(s){
+  // accepts 40.5884 / -111.6386 / 111.6386 W / 40°35'18"N etc.
+  s = String(s||'').trim(); if (!s) return NaN;
+  const neg = /[SW]\s*$/i.test(s) || /^\s*-/.test(s);
+  const nums = s.match(/\d+(?:\.\d+)?/g); if (!nums) return NaN;
+  let v = +nums[0]; if (nums.length >= 2 && /[°'′]/.test(s)) v += (+nums[1])/60 + (nums[2] ? (+nums[2])/3600 : 0);
+  return neg ? -v : v;
+}
+async function pointElevationFt(lat, lon){
+  const r = await fetch('https://api.open-meteo.com/v1/elevation?' + new URLSearchParams({latitude:lat, longitude:lon}));
+  const j = await r.json(); const m = j.elevation?.[0];
+  return m == null ? null : Math.round(m * FT_PER_M);
+}
 const SLOT = 66, FIRST = 112; // timeline column widths (px)
 const STORE_KEY = 'snowwx.locations.v1';
 const FT_PER_M = 3.28084;
@@ -679,34 +770,53 @@ function openModal(html){ $('#mbox').innerHTML = html; $('#modal').style.display
 function closeModal(){ $('#modal').style.display='none'; }
 $('#modal').addEventListener('click', e => { if (e.target.id==='modal') closeModal(); });
 
-/* --- search: Open-Meteo geocoding + OpenStreetMap (finds ski areas by name) --- */
+/* --- search: built-in resort list first, then OpenStreetMap ski areas, then towns (Open-Meteo) --- */
+const norm = s => (s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+function searchResorts(q){
+  const n = norm(q).replace(/\b(ski|resort|area|mountain|mtn)\b/g,' ').replace(/\s+/g,' ').trim();
+  if (!n) return [];
+  return RESORTS.map(r => {
+    const hay = norm(r[0] + ' ' + r[1] + ' ' + r[2]);
+    const score = norm(r[0]).startsWith(n) || (' ' + norm(r[1]) + ' ').includes(' ' + n) ? 2 : hay.includes(n) ? 1 : 0;
+    return {r, score};
+  }).filter(x => x.score).sort((a,b)=>b.score-a.score).slice(0,8).map(({r}) => ({
+    name:r[0], sub:r[2] + ' · base ' + fmtFt(r[5]) + ', summit ' + fmtFt(r[6]), lat:r[3], lon:r[4], ski:true, known:true,
+    website:r[7], elevs:[{label:'Base', ft:r[5]}, {label:'Mid', ft:Math.round((r[5]+r[6])/2/10)*10}, {label:'Summit', ft:r[6]}] }));
+}
 async function searchPlaces(q){
+  const out = searchResorts(q);
+  const skiQ = /\bski\b/i.test(q) ? q : q + ' ski area';
   const [om, nm] = await Promise.allSettled([
-    fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({name:q, count:8, language:'en', format:'json'})).then(r=>r.json()),
-    fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({q, format:'jsonv2', limit:8, extratags:1})).then(r=>r.json()),
+    fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({name:q, count:6, language:'en', format:'json'})).then(r=>r.json()),
+    out.length ? Promise.resolve([]) : fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({q:skiQ, format:'jsonv2', limit:6, extratags:1})).then(r=>r.json()),
   ]);
-  const out = [];
   if (nm.status === 'fulfilled' && Array.isArray(nm.value)) for (const x of nm.value) {
+    if (!(x.type === 'winter_sports' || /ski/i.test(x.name||''))) continue;
+    if (out.some(o => Math.abs(o.lat-x.lat) < 0.03 && Math.abs(o.lon-x.lon) < 0.03)) continue;
     const parts = (x.display_name||'').split(',').map(s=>s.trim());
-    const ski = x.type === 'winter_sports' || (x.category === 'landuse' && /ski|resort/i.test(x.name||''));
-    out.push({ name: x.name || parts[0], sub: parts.slice(1,4).join(', '), lat:+x.lat, lon:+x.lon, ski,
+    out.push({ name: x.name || parts[0], sub: parts.slice(1,4).join(', '), lat:+x.lat, lon:+x.lon, ski:true,
       website: x.extratags?.website || x.extratags?.['contact:website'] || '',
-      osm: (x.osm_type === 'way' || x.osm_type === 'relation') ? {type:x.osm_type, id:x.osm_id} : null,
-      state: parts.find(p => /^(Utah|Colorado|Wyoming|Idaho|Montana|California|Nevada|Oregon|Washington|Vermont|New Hampshire|Maine|New York|New Mexico|Arizona|Alaska|Michigan)$/.test(p)) || '' });
+      osm: (x.osm_type === 'way' || x.osm_type === 'relation') ? {type:x.osm_type, id:x.osm_id} : null });
   }
   if (om.status === 'fulfilled') for (const x of (om.value.results || [])) {
-    if (out.some(o => Math.abs(o.lat-x.latitude) < 0.01 && Math.abs(o.lon-x.longitude) < 0.01 && !o.ski)) continue;
     out.push({ name:x.name, sub:[x.admin1, x.country].filter(Boolean).join(', '), lat:x.latitude, lon:x.longitude, ski:false,
-      elevFt: x.elevation != null ? Math.round(x.elevation*FT_PER_M) : null, state: x.admin1_code || x.admin1 || '' });
+      elevFt: x.elevation != null ? Math.round(x.elevation*FT_PER_M) : null, state: x.admin1 || '', cc: x.country_code });
   }
-  return out.sort((a,b) => (b.ski?1:0) - (a.ski?1:0));
+  return out;
 }
 
 /* --- ski area lookup: OpenStreetMap lifts -> lowest / highest lift station elevations --- */
 async function overpass(query){
-  const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:new URLSearchParams({data:query})});
-  if (!r.ok) throw new Error('OpenStreetMap lookup failed (HTTP ' + r.status + ')');
-  return (await r.json()).elements || [];
+  let last;
+  for (const url of OVERPASS) {
+    try {
+      const r = await fetch(url, {method:'POST', body:new URLSearchParams({data:query})});
+      const t = await r.text();
+      if (!r.ok || !t.trim().startsWith('{')) throw new Error('map server busy');
+      return JSON.parse(t).elements || [];
+    } catch(e){ last = e; }
+  }
+  throw new Error('OpenStreetMap lift servers are busy right now');
 }
 function nameScore(a, b){
   const t = s => (s||'').toLowerCase().replace(/ski|resort|area|mountain|the/g,' ').split(/\W+/).filter(w=>w.length>2);
@@ -754,7 +864,7 @@ function showAdd(){
   openModal(`<h3>Add a location</h3>
     <div style="display:flex;gap:8px"><input id="q" placeholder="Resort or town, e.g. Alta, Snowbird, Park City" style="flex:1"><button class="primary" id="qgo">Search</button></div>
     <div id="qres" style="margin-top:10px"></div>
-    <div class="faint" style="font-size:12px;margin-top:8px">Ski areas are marked ⛷. Or <a href="#" id="manual" style="color:var(--muted)">enter coordinates manually</a>.</div>`);
+    <div class="faint" style="font-size:12px;margin-top:8px">Ski areas are marked ⛷ — about 75 major North American resorts are built in with their published base and summit. Or <a href="#" id="manual" style="color:var(--muted)">enter coordinates manually</a>.</div>`);
   let busy = false;
   const go = async () => {
     const q = $('#q').value.trim(); if (!q || busy) return; busy = true;
@@ -766,9 +876,10 @@ function showAdd(){
         <span class="faint" style="font-size:12px">${x.lat.toFixed(3)}, ${x.lon.toFixed(3)}${x.elevFt!=null?' · '+fmtFt(x.elevFt):''}${x.ski?' · ski area':''}</span></div>`).join('');
       $('#qres').querySelectorAll('.res').forEach(el => el.onclick = () => {
         const x = res[+el.dataset.i];
-        const nm = x.ski || !x.state ? x.name : `${x.name}, ${x.state.length===2 ? x.state : x.state}`;
-        const elevs = x.elevFt != null ? [{label:'Elevation', ft:x.elevFt}] : [];
-        showForm({name:nm, lat:+x.lat.toFixed(4), lon:+x.lon.toFixed(4), website:domainOf(x.website), elevs}, null, {auto:true, osm:x.osm, ski:x.ski});
+        const ST = {Utah:'UT',Colorado:'CO',Wyoming:'WY',Idaho:'ID',Montana:'MT',California:'CA',Nevada:'NV',Oregon:'OR',Washington:'WA',Arizona:'AZ','New Mexico':'NM',Vermont:'VT',Maine:'ME','New York':'NY','New Hampshire':'NH',Alaska:'AK'};
+        const nm = x.ski || !x.state ? x.name : `${x.name}, ${ST[x.state] || x.state}`;
+        const elevs = x.elevs || (x.elevFt != null ? [{label:'Elevation', ft:x.elevFt}] : []);
+        showForm({name:nm, lat:+x.lat.toFixed(4), lon:+x.lon.toFixed(4), website:domainOf(x.website), elevs}, null, {auto: x.ski && !x.known, osm:x.osm, ski:x.ski, known:x.known});
       });
     } catch(e){ $('#qres').innerHTML = `<div class="err">Search failed: ${esc(e.message)}</div>`; }
     finally { busy = false; }
@@ -779,12 +890,12 @@ function showAdd(){
 
 function showForm(loc, editId, opts={}){
   const labels = ['Base','Mid','Summit'];
-  const rows = [0,1,2].map(i => { const e = loc.elevs[i] || {}; return `<input data-l="${i}" value="${esc(e.label ?? labels[i])}" placeholder="Label"><input data-f="${i}" type="number" value="${esc(e.ft ?? '')}" placeholder="${i?'optional':'feet'}">`; });
+  const rows = [0,1,2].map(i => { const e = loc.elevs[i] || {}; return `<input data-l="${i}" value="${esc(e.label ?? labels[i])}" placeholder="Label"><input data-f="${i}" inputmode="numeric" value="${esc(e.ft ?? '')}" placeholder="${i?'optional':'feet'}">`; });
   openModal(`<h3>${editId?'Edit':'Add'} location</h3>
     <div class="frm">
       <label>Name</label><input id="fName" value="${esc(loc.name)}">
-      <label>Latitude</label><input id="fLat" type="number" step="any" value="${esc(loc.lat)}">
-      <label>Longitude</label><input id="fLon" type="number" step="any" value="${esc(loc.lon)}">
+      <label>Latitude</label><input id="fLat" inputmode="decimal" value="${esc(loc.lat)}" placeholder="e.g. 40.5884 (or paste &quot;40.5884, -111.6386&quot;)">
+      <label>Longitude</label><input id="fLon" inputmode="decimal" value="${esc(loc.lon)}" placeholder="e.g. -111.6386">
       <label>Elevation 1</label><div class="erow">${rows[0]}</div>
       <label>Elevation 2</label><div class="erow">${rows[1]}</div>
       <label>Elevation 3</label><div class="erow">${rows[2]}</div>
@@ -793,14 +904,23 @@ function showForm(loc, editId, opts={}){
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin-top:10px"><span id="fLogoPrev"></span><button id="fDetect">⛷ Look up ski area (lifts, base &amp; summit, website)</button></div>
     <div class="status" id="fStatus"></div>
-    <div class="faint" style="font-size:12px;margin-top:4px">Elevations in feet. Base and summit come from the lowest and highest lift stations in OpenStreetMap — check them against the resort's trail map. Leave extra rows blank for a town.</div>
+    <div class="faint" style="font-size:12px;margin-top:4px">Elevations in feet. Built-in resorts use published base and summit; the lookup button uses the lowest and highest lift stations mapped in OpenStreetMap. Leave elevations blank and the page uses the ground elevation at the coordinates.</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button id="fCancel">Cancel</button><button class="primary" id="fSave">Save</button></div>`);
   const prev = () => { $('#fLogoPrev').innerHTML = logoHtml({website:$('#fWeb').value, logo:$('#fLogo').value.trim()}, 36); };
   $('#fWeb').oninput = prev; $('#fLogo').oninput = prev; prev();
   const setRow = (i, label, ft) => { $(`[data-l="${i}"]`).value = label; $(`[data-f="${i}"]`).value = ft ?? ''; };
+  const getLL = () => {
+    let a = $('#fLat').value.trim(), b = $('#fLon').value.trim();
+    const parts = a.split(/\s*[,;]\s*|\s+(?=-)/).filter(Boolean);   // "40.58, -111.63" pasted into one box
+    if (parts.length === 2 && !b) { a = parts[0]; b = parts[1]; $('#fLat').value = a; $('#fLon').value = b; }
+    const lat = parseCoord(a), lon = parseCoord(b);
+    return [lat, lon, !isNaN(lat) && Math.abs(lat) <= 90, !isNaN(lon) && Math.abs(lon) <= 180];
+  };
+  const ftVal = i => { const v = $(`[data-f="${i}"]`).value.replace(/[^\d.\-]/g,''); return v === '' ? NaN : +v; };
+  if (opts.known) $('#fStatus').textContent = 'Base and summit filled in from the built-in resort list (published figures). Adjust if needed.';
   const detect = async (osm, quiet) => {
-    const lat = parseFloat($('#fLat').value), lon = parseFloat($('#fLon').value);
-    if (isNaN(lat) || isNaN(lon)) { $('#fStatus').textContent = 'Enter coordinates first.'; return; }
+    const [lat, lon, okA, okB] = getLL();
+    if (!okA || !okB) { $('#fStatus').textContent = 'Enter coordinates first.'; return; }
     $('#fDetect').disabled = true; $('#fStatus').textContent = 'Looking up ski lifts on OpenStreetMap…';
     try {
       const r = await detectResort({lat, lon, name:$('#fName').value, osm});
@@ -813,20 +933,28 @@ function showForm(loc, editId, opts={}){
         $('#fStatus').textContent = `Found ${r.name ? r.name + ' — ' : ''}${r.lifts} lift${r.lifts===1?'':'s'}: base ${fmtFt(r.base)}, summit ${fmtFt(r.summit)}.${r.website?'':' No website listed — add one for a logo.'}`;
       } else {
         if (r.website && !$('#fWeb').value) { $('#fWeb').value = domainOf(r.website); prev(); }
-        $('#fStatus').textContent = quiet ? '' : 'No ski lifts found near these coordinates. Enter elevations by hand.';
+        $('#fStatus').textContent = quiet ? '' : 'No ski lifts found near these coordinates. Enter base and summit by hand, or leave blank to use the ground elevation.';
       }
-    } catch(e){ $('#fStatus').textContent = 'Lookup failed: ' + e.message + '. Enter elevations by hand.'; }
+    } catch(e){ $('#fStatus').textContent = e.message + '. Enter base and summit by hand (from the resort\'s trail map), or leave blank to use the ground elevation.'; }
     finally { $('#fDetect').disabled = false; }
   };
   $('#fDetect').onclick = () => detect(null, false);
   if (opts.auto) detect(opts.osm, !opts.ski);
   $('#fCancel').onclick = closeModal;
-  $('#fSave').onclick = () => {
-    const name = $('#fName').value.trim(), lat = parseFloat($('#fLat').value), lon = parseFloat($('#fLon').value);
+  $('#fSave').onclick = async () => {
+    const name = $('#fName').value.trim();
+    const [lat, lon, okA, okB] = getLL();
     const website = domainOf($('#fWeb').value.trim()), logo = $('#fLogo').value.trim();
-    const elevs = [0,1,2].map(i => ({label: $(`[data-l="${i}"]`).value.trim() || labels[i], ft: parseFloat($(`[data-f="${i}"]`).value)}))
-                         .filter(e => !isNaN(e.ft)).sort((a,b)=>a.ft-b.ft);
-    if (!name || isNaN(lat) || isNaN(lon) || !elevs.length){ alertBox('Please enter a name, coordinates and at least one elevation.'); return; }
+    let elevs = [0,1,2].map(i => ({label: $(`[data-l="${i}"]`).value.trim() || labels[i], ft: ftVal(i)}))
+                       .filter(e => !isNaN(e.ft)).sort((a,b)=>a.ft-b.ft);
+    if (!name) { alertBox('Please enter a name.'); return; }
+    if (!okA) { alertBox('Latitude isn\'t a number I can read. Use decimal degrees, e.g. 40.5884.'); return; }
+    if (!okB) { alertBox('Longitude isn\'t a number I can read. Use decimal degrees with a minus for west, e.g. -111.6386.'); return; }
+    if (!elevs.length) {
+      $('#fStatus').textContent = 'No elevation entered — looking up the ground elevation…';
+      try { const ft = await pointElevationFt(lat, lon); if (ft != null) elevs = [{label:'Elevation', ft}]; } catch(e){}
+      if (!elevs.length) { alertBox('Please enter at least one elevation in feet.'); return; }
+    }
     if (editId){
       const l = state.locs.find(x=>x.id===editId); Object.assign(l, {name, lat, lon, elevs, website, logo});
       Object.keys(state.data).forEach(k=>{ if (k.startsWith(editId+'|')) delete state.data[k]; });
