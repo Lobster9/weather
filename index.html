@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snow & Weather Forecast</title>
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#0e131d; --card:#161d2b; --card2:#1c2537; --line:#2a3550; --grid:#253048;
+    --text:#eef2f8; --muted:#9aa6bd; --faint:#6b7790;
+    --day:#338ced;    /* daytime snow */
+    --night:#00a888;  /* overnight snow */
+    --temp:#e76624;   /* temperature line */
+    --accent:#338ced;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line);background:#111827}
+  header h1{font-size:18px;margin:0;font-weight:650;letter-spacing:.2px}
+  header .sp{flex:1}
+  select,button,input{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .muted{color:var(--muted)} .faint{color:var(--faint)}
+  main{padding:16px 20px 40px;max-width:1400px;margin:0 auto}
+  /* location cards */
+  #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-bottom:18px}
+  .lc{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s}
+  .lc:hover{border-color:#3d4c6e}
+  .lc.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .lc .nm{font-weight:650;font-size:15px;padding-right:18px}
+  .lc .el{font-size:12px;color:var(--muted)}
+  .lc .row{display:flex;align-items:baseline;gap:8px;margin-top:6px}
+  .lc .tmp{font-size:22px;font-weight:600}
+  .lc .tot{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px;text-align:center}
+  .lc .tot div{background:var(--card2);border-radius:6px;padding:4px 2px}
+  .lc .tot b{display:block;font-size:16px}
+  .lc .tot span{font-size:11px;color:var(--muted)}
+  .lc .x{position:absolute;top:6px;right:8px;background:none;border:none;color:var(--faint);font-size:16px;padding:2px 4px}
+  .lc .x:hover{color:var(--text)}
+  .lc.add{display:flex;align-items:center;justify-content:center;color:var(--muted);border-style:dashed;min-height:120px;font-size:15px}
+  /* detail */
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+  .panel h2{font-size:15px;margin:0 0 2px;font-weight:650}
+  .panel .sub{font-size:12px;color:var(--muted);margin-bottom:10px}
+  .dhead{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+  .dhead h2{font-size:22px;margin:0}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .tabs button{border-radius:999px;padding:5px 12px}
+  .tabs button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .now{display:flex;gap:18px;flex-wrap:wrap;margin-left:auto;align-items:center}
+  .now .big{font-size:40px;font-weight:600;line-height:1}
+  .now .kv{font-size:13px;color:var(--muted)} .now .kv b{color:var(--text);font-weight:600}
+  table{border-collapse:collapse;width:100%}
+  .tot-t th,.tot-t td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+  .tot-t th{font-size:12px;color:var(--muted);font-weight:500}
+  .tot-t td:first-child,.tot-t th:first-child{text-align:left}
+  .tot-t td b{font-size:16px}
+  .tot-t tr.sel td{background:rgba(51,140,237,.08)}
+  .scroll{overflow-x:auto}
+  .dt{min-width:900px}
+  .dt th,.dt td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--grid);font-size:13px;white-space:nowrap}
+  .dt th:first-child,.dt td:first-child{position:sticky;left:0;background:var(--card);text-align:left;color:var(--muted);font-weight:500;padding-right:10px;z-index:1}
+  .dt .ico{font-size:22px}
+  .dt .we{background:rgba(255,255,255,.025)}
+  .chart{width:100%;position:relative}
+  .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:4px 0 6px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .grid2{display:grid;grid-template-columns:1fr;gap:4px}
+  .weeks{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 10px}
+  .weeks div{background:var(--card2);border-radius:8px;padding:6px 12px;text-align:center;min-width:90px}
+  .weeks b{display:block;font-size:18px}
+  .weeks span{font-size:11px;color:var(--muted)}
+  svg text{fill:var(--muted);font-size:11px}
+  svg .lbl{fill:var(--text);font-size:11px;font-weight:600}
+  svg .hit{fill:transparent}
+  svg .hit:hover{fill:rgba(255,255,255,.06)}
+  #tip{position:fixed;pointer-events:none;background:#0b0f18;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;color:var(--text);z-index:50;display:none;max-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  #tip b{font-weight:650}
+  .msg{padding:30px;text-align:center;color:var(--muted)}
+  .err{color:#eb6263}
+  /* modal */
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;z-index:40;padding-top:8vh}
+  #modal .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;width:min(520px,94vw);max-height:84vh;overflow:auto}
+  #modal h3{margin:0 0 10px}
+  .res{padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+  .res:hover{border-color:var(--accent);background:var(--card2)}
+  .frm{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;align-items:center;margin-top:10px}
+  .frm input{width:100%}
+  .erow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  footer{font-size:12px;color:var(--faint);text-align:center;padding:10px 20px 30px}
+  footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>❄️ Snow &amp; Weather Forecast</h1>
+  <span class="sp"></span>
+  <label class="muted">Model
+    <select id="model">
+      <option value="best_match">Best match (blend)</option>
+      <option value="ecmwf_ifs025">ECMWF IFS</option>
+      <option value="gfs_seamless">GFS / HRRR</option>
+      <option value="gem_seamless">GEM (Canada)</option>
+      <option value="icon_seamless">ICON (Germany)</option>
+    </select>
+  </label>
+  <button id="refresh">↻ Refresh</button>
+  <span id="updated" class="faint"></span>
+</header>
+
+<main>
+  <div id="cards"></div>
+  <div id="detail"></div>
+</main>
+
+<footer>
+  Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0).
+  Snowfall is model output (≈7:1 snow-to-liquid ratio) downscaled to each elevation; powder days often beat it.
+  Snow level is an estimate (freezing level − 1,000 ft). Days 17+ come from the GFS ensemble and are low confidence.
+</footer>
+
+<div id="tip"></div>
+<div id="modal"><div class="box" id="mbox"></div></div>
+
+<script>
+/* ------------------------------------------------------------------ */
+/* Default locations — elevations in feet (base / mid / summit)       */
+/* ------------------------------------------------------------------ */
+const DEFAULT_LOCS = [
+  {id:'riverton', name:'Riverton, UT', lat:40.5219, lon:-111.9391, elevs:[{label:'Town', ft:4440}]},
+  {id:'slc', name:'Salt Lake City, UT', lat:40.7608, lon:-111.8910, elevs:[{label:'City', ft:4226}]},
+  {id:'brighton', name:'Brighton Resort', lat:40.5980, lon:-111.5832, elevs:[{label:'Base', ft:8755},{label:'Mid', ft:9600},{label:'Summit', ft:10500}]},
+  {id:'solitude', name:'Solitude Mountain', lat:40.6199, lon:-111.5919, elevs:[{label:'Base', ft:7988},{label:'Mid', ft:9250},{label:'Summit', ft:10488}]},
+];
+const STORE_KEY = 'snowwx.locations.v1';
+const FT_PER_M = 3.28084;
+
+const state = {
+  locs: loadLocs(),
+  selId: null,
+  elevIdx: {},       // per location
+  model: 'best_match',
+  data: {},          // `${id}|${model}` -> array of responses (one per elevation)
+  ens: {},           // `${id}|${elevIdx}` -> ensemble response
+  ensDays: 21,
+  errors: {},
+};
+try { state.model = localStorage.getItem('snowwx.model') || 'best_match'; } catch(e){}
+try { state.selId = localStorage.getItem('snowwx.sel'); } catch(e){}
+if (!state.locs.find(l=>l.id===state.selId)) state.selId = state.locs[0]?.id || null;
+
+function loadLocs(){
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (Array.isArray(s) && s.length) return s; } catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULT_LOCS));
+}
+function saveLocs(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state.locs)); } catch(e){} }
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const $ = s => document.querySelector(s);
+const fmtIn = v => v==null || isNaN(v) ? '—' : (v<0.05 ? '0' : v<10 ? v.toFixed(1) : Math.round(v).toString()) + '″';
+const fmtFt = v => v==null || isNaN(v) ? '—' : Math.round(v).toLocaleString() + '′';
+const fmtT = v => v==null || isNaN(v) ? '—' : Math.round(v) + '°';
+const sum = a => a.reduce((s,v)=>s+(v||0),0);
+
+/* ------------------------------------------------------------------ */
+/* Weather codes                                                      */
+/* ------------------------------------------------------------------ */
+const WMO = {
+  0:['☀️','Clear'],1:['🌤️','Mostly clear'],2:['⛅','Partly cloudy'],3:['☁️','Overcast'],
+  45:['🌫️','Fog'],48:['🌫️','Freezing fog'],
+  51:['🌦️','Light drizzle'],53:['🌦️','Drizzle'],55:['🌧️','Heavy drizzle'],56:['🌧️','Freezing drizzle'],57:['🌧️','Freezing drizzle'],
+  61:['🌧️','Light rain'],63:['🌧️','Rain'],65:['🌧️','Heavy rain'],66:['🌧️','Freezing rain'],67:['🌧️','Freezing rain'],
+  71:['🌨️','Light snow'],73:['🌨️','Snow'],75:['❄️','Heavy snow'],77:['🌨️','Snow grains'],
+  80:['🌦️','Rain showers'],81:['🌧️','Rain showers'],82:['⛈️','Heavy showers'],
+  85:['🌨️','Snow showers'],86:['❄️','Heavy snow showers'],
+  95:['⛈️','Thunderstorm'],96:['⛈️','T-storm, hail'],99:['⛈️','T-storm, hail'],
+};
+const wmo = c => WMO[c] || ['·','—'];
+const compass = d => d==null ? '' : ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
+
+/* ------------------------------------------------------------------ */
+/* API                                                                */
+/* ------------------------------------------------------------------ */
+async function fetchForecast(loc, model){
+  const n = loc.elevs.length;
+  const p = new URLSearchParams({
+    latitude: Array(n).fill(loc.lat).join(','),
+    longitude: Array(n).fill(loc.lon).join(','),
+    elevation: loc.elevs.map(e => (e.ft / FT_PER_M).toFixed(0)).join(','),
+    current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m',
+    hourly: 'temperature_2m,snowfall,precipitation,precipitation_probability,freezing_level_height,snow_depth,wind_speed_10m,wind_gusts_10m,weather_code',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant',
+    timezone: 'auto', forecast_days: 16, past_days: 2,
+    temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch',
+    models: model,
+  });
+  const r = await fetch('https://api.open-meteo.com/v1/forecast?' + p);
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.reason || ('HTTP ' + r.status));
+  return Array.isArray(j) ? j : [j];
+}
+
+async function fetchEnsemble(loc, elevFt){
+  let lastErr;
+  for (const model of ['gfs05', 'gfs_seamless']) {
+    const p = new URLSearchParams({
+      latitude: loc.lat, longitude: loc.lon, elevation: (elevFt / FT_PER_M).toFixed(0),
+      hourly: 'snowfall,temperature_2m', models: model, forecast_days: 35, timezone: 'auto',
+      temperature_unit: 'fahrenheit', precipitation_unit: 'inch',
+    });
+    try {
+      const r = await fetch('https://ensemble-api.open-meteo.com/v1/ensemble?' + p);
+      const j = await r.json();
+      if (!r.ok || j.error) throw new Error(j.reason || ('HTTP ' + r.status));
+      return j;
+    } catch(e){ lastErr = e; }
+  }
+  throw lastErr;
+}
+
+/* ------------------------------------------------------------------ */
+/* Analysis                                                           */
+/* ------------------------------------------------------------------ */
+function depthToIn(v, unit){
+  if (v==null) return null;
+  unit = (unit||'m').toLowerCase();
+  if (unit.startsWith('ft')) return v*12;
+  if (unit.startsWith('inch') || unit==='in') return v;
+  if (unit==='cm') return v/2.54;
+  return v*39.3701; // metres
+}
+function heightToFt(v, unit){
+  if (v==null) return null;
+  return (unit||'m').toLowerCase().startsWith('ft') ? v : v*FT_PER_M;
+}
+
+function analyze(r){
+  const H = r.hourly, D = r.daily, hu = r.hourly_units || {};
+  const nowT = r.current?.time || new Date().toISOString().slice(0,16);
+  const today = nowT.slice(0,10);
+  let ci = H.time.findIndex(t => t > nowT) - 1;
+  if (ci < 0) ci = 0;
+  const idx = {}; H.time.forEach((t,i)=>idx[t]=i);
+  const N = H.time.length;
+  const sumH = (a,b) => { // inclusive a..b; null if window runs past available data
+    if (b >= N || H.snowfall[Math.min(b,N-1)] == null) return null;
+    let s=0; for (let i=Math.max(0,a); i<=b; i++) s += H.snowfall[i]||0; return s;
+  };
+  const totals = {
+    p24: sumH(ci-23, ci), n24: sumH(ci+1, ci+24), n3: sumH(ci+1, ci+72), n5: sumH(ci+1, ci+120),
+    n7: sumH(ci+1, ci+168), n10: sumH(ci+1, ci+240),
+  };
+  // furthest available
+  let lastI = ci; for (let i=ci+1;i<N;i++) if (H.snowfall[i]!=null) lastI=i;
+  totals.nAll = sumH(ci+1, lastI); totals.allDays = Math.round((lastI-ci)/24);
+
+  const days = [];
+  D.time.forEach((d,i) => {
+    if (d < today) return;
+    const i7 = idx[d+'T07:00'];
+    let daySnow=null, nightSnow=null;
+    if (i7!=null) {
+      const seg = (a,n) => { const v=H.snowfall.slice(a,a+n); if (v.length<n || v.some(x=>x==null)) return null; return sum(v); };
+      daySnow = seg(i7, 12); nightSnow = seg(i7+12, 12);
+    }
+    // snow level: freezing level during precip hours, minus ~1000 ft
+    let fl=[], flAll=[];
+    for (let h=0; h<24; h++){
+      const k = idx[`${d}T${String(h).padStart(2,'0')}:00`]; if (k==null) continue;
+      const f = heightToFt(H.freezing_level_height?.[k], hu.freezing_level_height);
+      if (f==null) continue;
+      flAll.push(f); if ((H.precipitation?.[k]||0) > 0.005) fl.push(f);
+    }
+    const base = fl.length ? sum(fl)/fl.length : (flAll.length ? Math.min(...flAll) : null);
+    const snowLevel = base==null ? null : Math.max(0, Math.round((base-1000)/100)*100);
+    if (D.temperature_2m_max[i]==null && D.snowfall_sum[i]==null) return;
+    days.push({
+      date:d, code:D.weather_code[i], hi:D.temperature_2m_max[i], lo:D.temperature_2m_min[i],
+      snow:D.snowfall_sum[i], precip:D.precipitation_sum[i], pop:D.precipitation_probability_max?.[i],
+      wind:D.wind_speed_10m_max[i], gust:D.wind_gusts_10m_max[i], dir:D.wind_direction_10m_dominant[i],
+      daySnow, nightSnow, snowLevel, hasPrecip: fl.length>0,
+    });
+  });
+
+  const hours = [];
+  for (let i=ci; i<Math.min(N, ci+72); i++) hours.push({
+    t:H.time[i], temp:H.temperature_2m[i], snow:H.snowfall[i], pop:H.precipitation_probability?.[i],
+    wind:H.wind_speed_10m?.[i], gust:H.wind_gusts_10m?.[i], code:H.weather_code?.[i],
+    fl: heightToFt(H.freezing_level_height?.[i], hu.freezing_level_height),
+  });
+
+  return {
+    cur: r.current || {}, totals, days, hours,
+    depth: depthToIn(H.snow_depth?.[ci], hu.snow_depth),
+    flNow: heightToFt(H.freezing_level_height?.[ci], hu.freezing_level_height),
+    modelElevFt: r.elevation!=null ? r.elevation*FT_PER_M : null,
+  };
+}
+
+function analyzeEnsemble(j, nDays){
+  const H = j.hourly, keysS = Object.keys(H).filter(k => k==='snowfall' || k.startsWith('snowfall_member'));
+  const keysT = Object.keys(H).filter(k => k==='temperature_2m' || k.startsWith('temperature_2m_member'));
+  const dates = [...new Set(H.time.map(t=>t.slice(0,10)))].slice(0, nDays);
+  const byDate = {}; H.time.forEach((t,i)=>{ (byDate[t.slice(0,10)] ||= []).push(i); });
+  const pct = (arr,p) => { const a=[...arr].sort((x,y)=>x-y); if(!a.length) return null; const k=(a.length-1)*p, f=Math.floor(k); return a[f]+(a[Math.min(f+1,a.length-1)]-a[f])*(k-f); };
+  const out = [];
+  for (const d of dates){
+    const ids = byDate[d];
+    const mem = keysS.map(k => { const v=ids.map(i=>H[k][i]); return v.every(x=>x==null) ? null : sum(v); }).filter(v=>v!=null);
+    if (!mem.length) break;
+    const his = keysT.map(k => { const v=ids.map(i=>H[k][i]).filter(x=>x!=null); return v.length?Math.max(...v):null; }).filter(v=>v!=null);
+    const los = keysT.map(k => { const v=ids.map(i=>H[k][i]).filter(x=>x!=null); return v.length?Math.min(...v):null; }).filter(v=>v!=null);
+    out.push({ date:d, mean: sum(mem)/mem.length, p10:pct(mem,.1), p90:pct(mem,.9),
+      chance1: mem.filter(v=>v>=1).length/mem.length, hi:pct(his,.5), lo:pct(los,.5), members:mem.length });
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Charts (plain SVG)                                                 */
+/* ------------------------------------------------------------------ */
+function niceScale(max, ticks=4){
+  if (!(max>0)) max = 1;
+  const raw = max/ticks, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1,2,2.5,5,10].find(m => m*mag >= raw) * mag;
+  return { top: Math.ceil(max/step)*step, step };
+}
+function roundTop(x,y,w,h,r){
+  if (h <= 0.5) return '';
+  r = Math.min(r, h, w/2);
+  return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`;
+}
+function dayLabel(d, short){
+  const [y,m,dd] = d.split('-').map(Number); const dt = new Date(y,m-1,dd);
+  return short ? dt.toLocaleDateString(undefined,{weekday:'short'}) + ' ' + dd
+               : dt.toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
+}
+const isWeekend = d => { const [y,m,dd]=d.split('-').map(Number); const w=new Date(y,m-1,dd).getDay(); return w===0||w===6; };
+
+/* stacked bar chart; series = [{name,color,values}] ; whisk = [[lo,hi],...] */
+function barChart({w, h=210, labels, sublabels, series, tips, whisk, shadeFrom, shadeLabel, minTop=1, unit='″', labelEvery=1}){
+  const pad = {l:38, r:10, t:20, b: sublabels ? 40 : 28};
+  const n = labels.length, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b, slot = pw/n;
+  const bw = Math.max(4, Math.min(30, slot*0.62));
+  const totals = labels.map((_,i)=>sum(series.map(s=>s.values[i])));
+  const maxV = Math.max(minTop, ...totals, ...(whisk ? whisk.map(x=>x?.[1]||0) : []));
+  const {top, step} = niceScale(maxV);
+  const Y = v => pad.t + ph - (v/top)*ph;
+  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img">`;
+  if (shadeFrom!=null && shadeFrom < n){
+    const x0 = pad.l + shadeFrom*slot;
+    s += `<rect x="${x0}" y="${pad.t-14}" width="${pad.l+pw-x0}" height="${ph+14}" fill="rgba(255,255,255,.035)"/>`;
+    s += `<text x="${x0+6}" y="${pad.t-4}" style="font-size:10px">${esc(shadeLabel||'')}</text>`;
+  }
+  for (let v=0; v<=top+1e-9; v+=step){
+    s += `<line x1="${pad.l}" x2="${pad.l+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/>`;
+    s += `<text x="${pad.l-6}" y="${Y(v)+4}" text-anchor="end">${+v.toFixed(2)}${unit}</text>`;
+  }
+  labels.forEach((lab,i)=>{
+    const cx = pad.l + slot*i + slot/2, x = cx - bw/2;
+    let base = 0;
+    series.forEach((se,k)=>{
+      const v = se.values[i]||0; if (v<=0) return;
+      const isTop = !series.slice(k+1).some(o => (o.values[i]||0) > 0);
+      const y1 = Y(base+v), y0 = Y(base);
+      const hgt = y0 - y1 - (isTop ? 0 : 2);
+      s += isTop ? `<path d="${roundTop(x, y1, bw, Math.max(0,hgt), 4)}" fill="${se.color}"/>`
+                 : `<rect x="${x}" y="${y1+2}" width="${bw}" height="${Math.max(0,hgt)}" fill="${se.color}"/>`;
+      base += v;
+    });
+    if (whisk && whisk[i]){
+      const [lo,hi] = whisk[i];
+      s += `<line x1="${cx}" x2="${cx}" y1="${Y(lo)}" y2="${Y(hi)}" stroke="var(--muted)" stroke-width="1.5"/>`;
+      s += `<line x1="${cx-4}" x2="${cx+4}" y1="${Y(hi)}" y2="${Y(hi)}" stroke="var(--muted)" stroke-width="1.5"/>`;
+    }
+    const tot = totals[i];
+    const labY = whisk && whisk[i] ? Math.min(Y(tot), Y(whisk[i][1])) : Y(tot);
+    if (tot >= 0.5 && slot > 22) s += `<text class="lbl" x="${cx}" y="${labY-5}" text-anchor="middle">${fmtIn(tot)}</text>`;
+    if (i % labelEvery === 0){
+      s += `<text x="${cx}" y="${pad.t+ph+14}" text-anchor="middle">${esc(lab)}</text>`;
+      if (sublabels) s += `<text x="${cx}" y="${pad.t+ph+28}" text-anchor="middle" style="font-size:10px">${esc(sublabels[i])}</text>`;
+    }
+    if (tips) s += `<rect class="hit" x="${pad.l+slot*i}" y="${pad.t-14}" width="${slot}" height="${ph+14}" data-tip="${esc(tips[i])}"/>`;
+  });
+  s += `<line x1="${pad.l}" x2="${pad.l+pw}" y1="${Y(0)}" y2="${Y(0)}" stroke="#3a4766"/>`;
+  return s + '</svg>';
+}
+
+function lineChart({w, h=150, values, color, labels, tips, refLine, unit='°'}){
+  const pad = {l:38, r:10, t:12, b:24};
+  const n = values.length, pw = w-pad.l-pad.r, ph = h-pad.t-pad.b, slot = pw/n;
+  const vals = values.filter(v=>v!=null);
+  let lo = Math.min(...vals, refLine ?? Infinity), hi = Math.max(...vals, refLine ?? -Infinity);
+  const span = Math.max(4, hi-lo); const {step} = niceScale(span, 4);
+  lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step; if (hi===lo) hi = lo+step;
+  const Y = v => pad.t + ph - ((v-lo)/(hi-lo))*ph, X = i => pad.l + slot*i + slot/2;
+  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
+  for (let v=lo; v<=hi+1e-9; v+=step){
+    s += `<line x1="${pad.l}" x2="${pad.l+pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>`;
+    s += `<text x="${pad.l-6}" y="${Y(v)+4}" text-anchor="end">${Math.round(v)}${unit}</text>`;
+  }
+  if (refLine!=null){
+    s += `<line x1="${pad.l}" x2="${pad.l+pw}" y1="${Y(refLine)}" y2="${Y(refLine)}" stroke="var(--muted)" stroke-dasharray="4 4"/>`;
+    s += `<text x="${pad.l+pw-4}" y="${Y(refLine)-4}" text-anchor="end" style="font-size:10px">32° freezing</text>`;
+  }
+  let d = ''; values.forEach((v,i)=>{ if (v==null) return; d += (d?'L':'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1); });
+  s += `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+  labels.forEach((lab,i)=>{ if (lab) {
+    s += `<line x1="${X(i)}" x2="${X(i)}" y1="${pad.t}" y2="${pad.t+ph}" stroke="var(--grid)" stroke-dasharray="2 3"/>`;
+    s += `<text x="${X(i)}" y="${pad.t+ph+15}" text-anchor="middle">${esc(lab)}</text>`; }});
+  if (tips) values.forEach((v,i)=>{ s += `<rect class="hit" x="${pad.l+slot*i}" y="${pad.t}" width="${slot}" height="${ph}" data-tip="${esc(tips[i])}"/>`; });
+  return s + '</svg>';
+}
+
+/* tooltip */
+document.addEventListener('mousemove', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]'), tip = $('#tip');
+  if (!t){ tip.style.display='none'; return; }
+  tip.innerHTML = t.getAttribute('data-tip');
+  tip.style.display = 'block';
+  const r = tip.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+  tip.style.left = x+'px'; tip.style.top = y+'px';
+});
+
+/* ------------------------------------------------------------------ */
+/* Rendering                                                          */
+/* ------------------------------------------------------------------ */
+const dkey = id => `${id}|${state.model}`;
+const topIdx = loc => loc.elevs.length - 1;
+const getElevIdx = loc => Math.min(state.elevIdx[loc.id] ?? topIdx(loc), loc.elevs.length-1);
+
+function renderCards(){
+  let h = '';
+  for (const loc of state.locs){
+    const arr = state.data[dkey(loc.id)];
+    const ti = topIdx(loc), el = loc.elevs[ti];
+    const elevTxt = loc.elevs.length > 1 ? `${fmtFt(loc.elevs[0].ft)} – ${fmtFt(el.ft)}` : fmtFt(el.ft);
+    let body;
+    if (state.errors[loc.id]) body = `<div class="err" style="margin-top:8px;font-size:12px">${esc(state.errors[loc.id])}</div>`;
+    else if (!arr) body = `<div class="faint" style="margin-top:10px">Loading…</div>`;
+    else {
+      const a = analyze(arr[ti]);
+      const [ic, tx] = wmo(a.cur.weather_code);
+      body = `<div class="row"><span class="tmp">${fmtT(a.cur.temperature_2m)}</span><span style="font-size:20px">${ic}</span><span class="muted" style="font-size:12px">${esc(tx)}</span></div>
+        <div class="tot"><div><b>${fmtIn(a.totals.n24)}</b><span>Next 24h</span></div><div><b>${fmtIn(a.totals.n5)}</b><span>5 days</span></div><div><b>${fmtIn(a.totals.n10)}</b><span>10 days</span></div></div>
+        ${loc.elevs.length>1 ? `<div class="faint" style="font-size:11px;margin-top:5px">Totals at ${esc(el.label)} (${fmtFt(el.ft)})</div>` : ''}`;
+    }
+    h += `<div class="lc ${loc.id===state.selId?'sel':''}" data-id="${esc(loc.id)}">
+      <button class="x" title="Remove" data-del="${esc(loc.id)}">×</button>
+      <div class="nm">${esc(loc.name)}</div><div class="el">${elevTxt}</div>${body}</div>`;
+  }
+  h += `<div class="lc add" id="addLoc">＋ Add location</div>`;
+  $('#cards').innerHTML = h;
+}
+
+function renderDetail(){
+  const loc = state.locs.find(l=>l.id===state.selId);
+  const box = $('#detail');
+  if (!loc){ box.innerHTML = `<div class="msg">Add a location to get started.</div>`; return; }
+  const arr = state.data[dkey(loc.id)];
+  if (state.errors[loc.id]){ box.innerHTML = `<div class="panel msg err">Couldn't load ${esc(loc.name)}: ${esc(state.errors[loc.id])}<br><br><button onclick="loadAll(true)">Try again</button></div>`; return; }
+  if (!arr){ box.innerHTML = `<div class="panel msg">Loading ${esc(loc.name)}…</div>`; return; }
+  const ei = getElevIdx(loc), el = loc.elevs[ei];
+  const all = arr.map(analyze), a = all[ei];
+  const W = Math.max(320, box.clientWidth - 34);
+  const [ic, tx] = wmo(a.cur.weather_code);
+
+  /* header */
+  let h = `<div class="panel"><div class="dhead">
+    <div><h2>${esc(loc.name)}</h2>
+      <div class="muted" style="font-size:12px">${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)} · <a href="#" id="editLoc" style="color:var(--muted)">edit elevations</a></div>
+      <div class="tabs">${loc.elevs.map((e,i)=>`<button data-elev="${i}" class="${i===ei?'on':''}">${esc(e.label)} · ${fmtFt(e.ft)}</button>`).join('')}</div>
+    </div>
+    <div class="now">
+      <div style="font-size:38px">${ic}</div>
+      <div><div class="big">${fmtT(a.cur.temperature_2m)}</div><div class="muted" style="font-size:12px">${esc(tx)} · feels ${fmtT(a.cur.apparent_temperature)}</div></div>
+      <div class="kv">Wind <b>${Math.round(a.cur.wind_speed_10m??0)} mph ${compass(a.cur.wind_direction_10m)}</b><br>Gusts <b>${Math.round(a.cur.wind_gusts_10m??0)} mph</b></div>
+      <div class="kv">Snow depth (model) <b>${a.depth==null?'—':fmtIn(a.depth)}</b><br>Freezing level <b>${fmtFt(a.flNow)}</b></div>
+    </div></div></div>`;
+
+  /* totals by elevation */
+  const cols = [['p24','Past 24h'],['n24','Next 24h'],['n3','3 days'],['n5','5 days'],['n7','7 days'],['n10','10 days'],['nAll', `${a.totals.allDays||16} days`]];
+  const maxAll = Math.max(0.1, ...all.flatMap(x => cols.map(c => x.totals[c[0]]||0)));
+  h += `<div class="panel"><h2>Snow totals by elevation</h2><div class="sub">Model snowfall from now (past 24h is the model's estimate, not observed).</div>
+    <div class="scroll"><table class="tot-t"><tr><th>Elevation</th>${cols.map(c=>`<th>${c[1]}</th>`).join('')}<th>Snow depth</th></tr>
+    ${all.map((x,i)=>`<tr class="${i===ei?'sel':''}"><td><b style="font-size:14px">${esc(loc.elevs[i].label)}</b> <span class="muted">${fmtFt(loc.elevs[i].ft)}</span></td>
+      ${cols.map(c=>{const v=x.totals[c[0]]; const al = v ? Math.min(.55, .08 + .47*v/maxAll) : 0;
+        return `<td style="background:rgba(51,140,237,${al.toFixed(2)})"><b>${fmtIn(v)}</b></td>`;}).join('')}
+      <td class="muted">${x.depth==null?'—':fmtIn(x.depth)}</td></tr>`).join('')}
+    </table></div></div>`;
+
+  /* day/night snow chart */
+  const days = a.days;
+  const tips = days.map(d => `<b>${dayLabel(d.date)}</b><br>Day (6a–6p): <b>${fmtIn(d.daySnow)}</b><br>Night (6p–6a): <b>${fmtIn(d.nightSnow)}</b><br>Daily total: ${fmtIn(d.snow)}<br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}${d.snowLevel!=null&&d.hasPrecip?`<br>Snow level ≈ ${fmtFt(d.snowLevel)}`:''}`);
+  h += `<div class="panel"><h2>Daily snowfall — ${esc(el.label)} (${fmtFt(el.ft)})</h2>
+    <div class="sub">Split into daytime and overnight, like OpenSnow. Overnight = 6pm that day to 6am the next morning.</div>
+    <div class="legend"><span><i style="background:var(--day)"></i>Day 6a–6p</span><span><i style="background:var(--night)"></i>Night 6p–6a</span></div>
+    <div class="chart">${barChart({w:W, h:230, labels:days.map(d=>dayLabel(d.date,true).split(' ')[0]), sublabels:days.map(d=>d.date.slice(5).replace('-','/')),
+      series:[{name:'Day',color:'var(--day)',values:days.map(d=>d.daySnow??d.snow)},{name:'Night',color:'var(--night)',values:days.map(d=>d.daySnow==null?0:d.nightSnow)}], tips})}</div></div>`;
+
+  /* daily table */
+  const row = (label, f) => `<tr><td>${label}</td>${days.map(d=>`<td class="${isWeekend(d.date)?'we':''}">${f(d)}</td>`).join('')}</tr>`;
+  h += `<div class="panel"><h2>Daily forecast</h2><div class="sub">${esc(el.label)} · ${fmtFt(el.ft)}${a.modelElevFt?` (model used ${fmtFt(a.modelElevFt)})`:''}</div><div class="scroll"><table class="dt">
+    <tr><th></th>${days.map(d=>`<th class="${isWeekend(d.date)?'we':''}">${dayLabel(d.date,true)}</th>`).join('')}</tr>
+    ${row('', d=>`<span class="ico" title="${esc(wmo(d.code)[1])}">${wmo(d.code)[0]}</span>`)}
+    ${row('High / Low', d=>`<b>${fmtT(d.hi)}</b> <span class="muted">${fmtT(d.lo)}</span>`)}
+    ${row('Snow (day)', d=>`<b style="color:${(d.daySnow||0)>=0.05?'var(--text)':'var(--faint)'}">${fmtIn(d.daySnow)}</b>`)}
+    ${row('Snow (night)', d=>`<b style="color:${(d.nightSnow||0)>=0.05?'var(--text)':'var(--faint)'}">${fmtIn(d.nightSnow)}</b>`)}
+    ${row('Liquid', d=>d.precip==null?'—':d.precip.toFixed(2)+'″')}
+    ${row('Precip chance', d=>d.pop==null?'—':d.pop+'%')}
+    ${row('Snow level', d=>d.snowLevel==null?'—':(d.hasPrecip?fmtFt(d.snowLevel):`<span class="faint">${fmtFt(d.snowLevel)}</span>`))}
+    ${row('Wind (mph)', d=>d.wind==null?'—':`${Math.round(d.wind)} ${compass(d.dir)}`)}
+    ${row('Gusts (mph)', d=>d.gust==null?'—':Math.round(d.gust))}
+    </table></div></div>`;
+
+  /* hourly next 72h */
+  const hrs = a.hours;
+  const hLabels = hrs.map(x => { const hh = +x.t.slice(11,13); return hh===0 ? dayLabel(x.t.slice(0,10),true) : hh===12 ? 'noon' : ''; });
+  const hTips = hrs.map(x => { const hh=+x.t.slice(11,13); const ap = hh===0?'12a':hh<12?hh+'a':hh===12?'12p':(hh-12)+'p';
+    return `<b>${dayLabel(x.t.slice(0,10))} ${ap}</b><br>${wmo(x.code)[0]} ${esc(wmo(x.code)[1])}<br>Temp: <b>${fmtT(x.temp)}</b><br>Snow: <b>${fmtIn(x.snow)}</b>${x.pop!=null?` · ${x.pop}%`:''}<br>Wind: ${Math.round(x.wind??0)} g ${Math.round(x.gust??0)} mph${x.fl!=null?`<br>Freezing lvl: ${fmtFt(x.fl)}`:''}`; });
+  h += `<div class="panel"><h2>Next 72 hours</h2><div class="sub">Temperature and hourly snowfall at ${esc(el.label)}. Hover for details.</div>
+    <div class="chart">${lineChart({w:W, values:hrs.map(x=>x.temp), color:'var(--temp)', labels:hLabels, tips:hTips, refLine:32})}</div>
+    <div class="chart">${barChart({w:W, h:150, labels:hLabels, series:[{name:'Snow',color:'var(--day)',values:hrs.map(x=>x.snow)}], tips:hTips, minTop:0.2})}</div></div>`;
+
+  /* extended outlook */
+  h += `<div class="panel" id="extPanel"><h2>Extended outlook — up to ${state.ensDays} days</h2>
+    <div class="sub">GFS ensemble (31 runs) at ${esc(el.label)} ${fmtFt(el.ft)}. Bars = average of all runs; whiskers = 10th–90th percentile range.
+      Show <select id="ensDays"><option value="21" ${state.ensDays===21?'selected':''}>3 weeks</option><option value="35" ${state.ensDays===35?'selected':''}>5 weeks</option></select></div>
+    <div id="ensBody"><div class="msg">Loading ensemble…</div></div></div>`;
+
+  box.innerHTML = h;
+  renderEnsemble(loc, ei, W);
+}
+
+async function renderEnsemble(loc, ei, W){
+  const k = `${loc.id}|${ei}`;
+  const target = () => document.getElementById('ensBody');
+  if (!state.ens[k]) {
+    try { state.ens[k] = await fetchEnsemble(loc, loc.elevs[ei].ft); }
+    catch(e){ if (target()) target().innerHTML = `<div class="msg err">Ensemble unavailable: ${esc(e.message)}</div>`; return; }
+    if (state.selId !== loc.id || getElevIdx(loc) !== ei) return; // user moved on
+  }
+  const days = analyzeEnsemble(state.ens[k], state.ensDays);
+  if (!target() || !days.length) return;
+  const weeks = [];
+  for (let i=0;i<days.length;i+=7) weeks.push(days.slice(i,i+7));
+  const tips = days.map((d,i)=>`<b>${dayLabel(d.date)}</b> (day ${i+1})<br>Average: <b>${fmtIn(d.mean)}</b><br>Range (10–90%): ${fmtIn(d.p10)} – ${fmtIn(d.p90)}<br>Chance of 1″+: <b>${Math.round(d.chance1*100)}%</b><br>High/Low: ${fmtT(d.hi)} / ${fmtT(d.lo)}`);
+  const every = W/days.length < 34 ? 2 : 1;
+  let h = `<div class="weeks">${weeks.map((w,i)=>`<div><b>${fmtIn(sum(w.map(d=>d.mean)))}</b><span>Week ${i+1} · ${dayLabel(w[0].date).split(', ').pop()}</span></div>`).join('')}
+    <div><b>${fmtIn(sum(days.map(d=>d.mean)))}</b><span>${days.length}-day total (avg)</span></div></div>`;
+  h += `<div class="chart">${barChart({w:W, h:230, labels:days.map(d=>dayLabel(d.date,true).split(' ')[0]), sublabels:days.map(d=>d.date.slice(5).replace('-','/')),
+      series:[{name:'Mean',color:'var(--day)',values:days.map(d=>d.mean)}], whisk:days.map(d=>[d.p10,d.p90]), tips,
+      shadeFrom:16, shadeLabel:'Beyond 16-day forecast — trend only', labelEvery:every})}</div>`;
+  h += `<div class="scroll" style="margin-top:6px"><table class="dt" style="min-width:${Math.max(700, days.length*44)}px">
+    <tr><th>Chance 1″+</th>${days.map(d=>`<td class="${isWeekend(d.date)?'we':''}" style="color:${d.chance1>=.5?'var(--text)':d.chance1>=.2?'var(--muted)':'var(--faint)'}">${Math.round(d.chance1*100)}%</td>`).join('')}</tr>
+    <tr><th>High / Low</th>${days.map(d=>`<td class="${isWeekend(d.date)?'we':''}">${fmtT(d.hi)}<br><span class="muted">${fmtT(d.lo)}</span></td>`).join('')}</tr></table></div>`;
+  target().innerHTML = h;
+}
+
+/* ------------------------------------------------------------------ */
+/* Loading                                                            */
+/* ------------------------------------------------------------------ */
+async function loadAll(force){
+  if (force){ state.data = {}; state.ens = {}; state.errors = {}; }
+  renderCards(); renderDetail();
+  await Promise.all(state.locs.map(loadOne));
+  const now = new Date();
+  $('#updated').textContent = 'Updated ' + now.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+}
+async function loadOne(loc){
+  const k = dkey(loc.id);
+  if (state.data[k]) return;
+  try { state.data[k] = await fetchForecast(loc, state.model); delete state.errors[loc.id]; }
+  catch(e){ state.errors[loc.id] = e.message || 'Network error'; }
+  renderCards();
+  if (loc.id === state.selId) renderDetail();
+}
+
+/* ------------------------------------------------------------------ */
+/* Add / edit locations                                               */
+/* ------------------------------------------------------------------ */
+function openModal(html){ $('#mbox').innerHTML = html; $('#modal').style.display='flex'; }
+function closeModal(){ $('#modal').style.display='none'; }
+$('#modal').addEventListener('click', e => { if (e.target.id==='modal') closeModal(); });
+
+function showAdd(){
+  openModal(`<h3>Add a location</h3>
+    <div style="display:flex;gap:8px"><input id="q" placeholder="Town or resort name, e.g. Alta, Park City" style="flex:1"><button class="primary" id="qgo">Search</button></div>
+    <div id="qres" style="margin-top:10px"></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Or <a href="#" id="manual" style="color:var(--muted)">enter coordinates manually</a>.</div>`);
+  const go = async () => {
+    const q = $('#q').value.trim(); if (!q) return;
+    $('#qres').innerHTML = '<div class="muted">Searching…</div>';
+    try {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({name:q, count:10, language:'en', format:'json'}));
+      const j = await r.json(); const res = j.results || [];
+      if (!res.length){ $('#qres').innerHTML = '<div class="muted">No matches. Try a nearby town name, or enter coordinates manually.</div>'; return; }
+      $('#qres').innerHTML = res.map((x,i)=>`<div class="res" data-i="${i}"><b>${esc(x.name)}</b> <span class="muted">${esc([x.admin1,x.country].filter(Boolean).join(', '))}</span><br>
+        <span class="faint" style="font-size:12px">${x.latitude.toFixed(3)}, ${x.longitude.toFixed(3)} · ${x.elevation!=null?fmtFt(x.elevation*FT_PER_M):'elev ?'}</span></div>`).join('');
+      $('#qres').querySelectorAll('.res').forEach(el => el.onclick = () => {
+        const x = res[+el.dataset.i];
+        const st = x.admin1_code || x.admin1 || x.country_code || '';
+        showForm({name: `${x.name}${st?', '+st:''}`, lat:x.latitude, lon:x.longitude, elevs:[{label:'Base', ft:Math.round((x.elevation||0)*FT_PER_M)}]});
+      });
+    } catch(e){ $('#qres').innerHTML = `<div class="err">Search failed: ${esc(e.message)}</div>`; }
+  };
+  $('#qgo').onclick = go; $('#q').onkeydown = e => { if (e.key==='Enter') go(); }; $('#q').focus();
+  $('#manual').onclick = e => { e.preventDefault(); showForm({name:'', lat:'', lon:'', elevs:[{label:'Base', ft:''}]}); };
+}
+
+function showForm(loc, editId){
+  const labels = ['Base','Mid','Summit'];
+  const rows = [0,1,2].map(i => { const e = loc.elevs[i] || {}; return `<input data-l="${i}" value="${esc(e.label ?? labels[i])}" placeholder="Label"><input data-f="${i}" type="number" value="${esc(e.ft ?? '')}" placeholder="${i?'optional':'feet'}">`; });
+  openModal(`<h3>${editId?'Edit':'Add'} location</h3>
+    <div class="frm">
+      <label>Name</label><input id="fName" value="${esc(loc.name)}">
+      <label>Latitude</label><input id="fLat" type="number" step="any" value="${esc(loc.lat)}">
+      <label>Longitude</label><input id="fLon" type="number" step="any" value="${esc(loc.lon)}">
+      <label>Elevation 1</label><div class="erow">${rows[0]}</div>
+      <label>Elevation 2</label><div class="erow">${rows[1]}</div>
+      <label>Elevation 3</label><div class="erow">${rows[2]}</div>
+    </div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Elevations in feet. For a ski resort, enter base, mid and summit to compare snow totals up the mountain. Leave extra rows blank for a town.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button id="fCancel">Cancel</button><button class="primary" id="fSave">Save</button></div>`);
+  $('#fCancel').onclick = closeModal;
+  $('#fSave').onclick = () => {
+    const name = $('#fName').value.trim(), lat = parseFloat($('#fLat').value), lon = parseFloat($('#fLon').value);
+    const elevs = [0,1,2].map(i => ({label: $(`[data-l="${i}"]`).value.trim() || labels[i], ft: parseFloat($(`[data-f="${i}"]`).value)}))
+                         .filter(e => !isNaN(e.ft)).sort((a,b)=>a.ft-b.ft);
+    if (!name || isNaN(lat) || isNaN(lon) || !elevs.length){ alertBox('Please enter a name, coordinates and at least one elevation.'); return; }
+    if (editId){
+      const l = state.locs.find(x=>x.id===editId); Object.assign(l, {name, lat, lon, elevs});
+      Object.keys(state.data).forEach(k=>{ if (k.startsWith(editId+'|')) delete state.data[k]; });
+      Object.keys(state.ens).forEach(k=>{ if (k.startsWith(editId+'|')) delete state.ens[k]; });
+      delete state.elevIdx[editId];
+    } else {
+      const id = 'loc' + Date.now().toString(36);
+      state.locs.push({id, name, lat, lon, elevs}); state.selId = id;
+    }
+    saveLocs(); closeModal(); persistSel(); loadAll(false);
+  };
+}
+function alertBox(msg){ const b = document.createElement('div'); b.className='err'; b.style.marginTop='8px'; b.textContent = msg; $('#mbox').appendChild(b); setTimeout(()=>b.remove(), 4000); }
+function persistSel(){ try { localStorage.setItem('snowwx.sel', state.selId); } catch(e){} }
+
+/* ------------------------------------------------------------------ */
+/* Events                                                             */
+/* ------------------------------------------------------------------ */
+$('#cards').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del){
+    e.stopPropagation();
+    const loc = state.locs.find(l=>l.id===del.dataset.del);
+    if (!confirm(`Remove ${loc.name}?`)) return;
+    state.locs = state.locs.filter(l=>l !== loc); saveLocs();
+    if (state.selId === loc.id) state.selId = state.locs[0]?.id || null;
+    persistSel(); renderCards(); renderDetail(); return;
+  }
+  if (e.target.closest('#addLoc')) { showAdd(); return; }
+  const c = e.target.closest('.lc[data-id]');
+  if (c){ state.selId = c.dataset.id; persistSel(); renderCards(); renderDetail(); }
+});
+$('#detail').addEventListener('click', e => {
+  const b = e.target.closest('[data-elev]');
+  if (b){ state.elevIdx[state.selId] = +b.dataset.elev; renderDetail(); return; }
+  if (e.target.id === 'editLoc'){ e.preventDefault(); const l = state.locs.find(x=>x.id===state.selId); showForm(JSON.parse(JSON.stringify(l)), l.id); }
+});
+$('#detail').addEventListener('change', e => {
+  if (e.target.id === 'ensDays'){ state.ensDays = +e.target.value; const loc = state.locs.find(l=>l.id===state.selId); renderEnsemble(loc, getElevIdx(loc), Math.max(320, $('#detail').clientWidth - 34)); }
+});
+$('#model').value = state.model;
+$('#model').onchange = e => { state.model = e.target.value; try { localStorage.setItem('snowwx.model', state.model); } catch(_){} state.errors = {}; loadAll(false); };
+$('#refresh').onclick = () => loadAll(true);
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderDetail, 200); });
+document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
+
+loadAll(false);
+</script>
+</body>
+</html>
