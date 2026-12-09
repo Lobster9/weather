@@ -163,6 +163,9 @@ const DEFAULT_LOCS = [
   {id:'slc', name:'Salt Lake City, UT', lat:40.7608, lon:-111.8910, elevs:[{label:'City', ft:4226}]},
   {id:'brighton', name:'Brighton Resort', lat:40.5980, lon:-111.5832, website:'brightonresort.com', elevs:[{label:'Base', ft:8755},{label:'Mid', ft:9600},{label:'Summit', ft:10500}]},
   {id:'solitude', name:'Solitude Mountain', lat:40.6199, lon:-111.5919, website:'solitudemountain.com', elevs:[{label:'Base', ft:7988},{label:'Mid', ft:9250},{label:'Summit', ft:10488}]},
+  {id:'alta', name:'Alta Ski Area', lat:40.5884, lon:-111.6386, website:'alta.com', elevs:[{label:'Base', ft:8530},{label:'Mid', ft:9540},{label:'Summit', ft:10550}]},
+  {id:'snowbird', name:'Snowbird', lat:40.5810, lon:-111.6566, website:'snowbird.com', elevs:[{label:'Base', ft:7760},{label:'Mid', ft:9380},{label:'Summit', ft:11000}]},
+  {id:'stgeorge', name:'St. George, UT', lat:37.0965, lon:-113.5684, elevs:[{label:'City', ft:2860}]},
 ];
 const LIFT_RE = '^(chair_lift|gondola|cable_car|mixed_lift|drag_lift|t-bar|j-bar|platter)$';
 /* Built-in ski area directory: [name, search aliases, region, lat, lon, base ft, summit ft, website]
@@ -258,6 +261,7 @@ async function pointElevationFt(lat, lon){
 }
 const SLOT = 66, FIRST = 112; // timeline column widths (px)
 const STORE_KEY = 'snowwx.locations.v1';
+const SEEN_KEY = 'snowwx.defaults.seen';
 const FT_PER_M = 3.28084;
 
 const state = {
@@ -275,15 +279,27 @@ try { state.selId = localStorage.getItem('snowwx.sel'); } catch(e){}
 if (!state.locs.find(l=>l.id===state.selId)) state.selId = state.locs[0]?.id || null;
 
 function loadLocs(){
+  const defs = JSON.parse(JSON.stringify(DEFAULT_LOCS));
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (Array.isArray(s) && s.length) {
       // older saves: give the built-in resorts their website (for the logo)
-      s.forEach(l => { const d = DEFAULT_LOCS.find(x => x.id === l.id); if (d && l.website === undefined && d.website) l.website = d.website; });
+      s.forEach(l => { const d = defs.find(x => x.id === l.id); if (d && l.website === undefined && d.website) l.website = d.website; });
+      // add built-in locations that are new since this list was saved (ones you removed stay removed)
+      let seen = null; try { seen = JSON.parse(localStorage.getItem(SEEN_KEY)); } catch(e){}
+      if (!Array.isArray(seen)) seen = ['riverton','slc','brighton','solitude'];
+      for (const d of defs) {
+        if (seen.includes(d.id) || s.some(l => l.id === d.id)) continue;
+        const key = n => String(n||'').toLowerCase().replace(/[^a-z]/g,'').replace(/(skiarea|resort|mountain|ut)$/,'');
+        const dup = s.some(l => key(l.name) === key(d.name) || (Math.abs(l.lat - d.lat) < 0.004 && Math.abs(l.lon - d.lon) < 0.004));
+        if (!dup) s.push(d);
+      }
+      try { localStorage.setItem(SEEN_KEY, JSON.stringify(defs.map(d => d.id))); localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch(e){}
       return s;
     }
   } catch(e){}
-  return JSON.parse(JSON.stringify(DEFAULT_LOCS));
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify(defs.map(d => d.id))); } catch(e){}
+  return defs;
 }
 function domainOf(w){
   if (!w) return '';
@@ -298,7 +314,22 @@ function logoHtml(loc, size){
   const src = logoUrl(loc);
   return src ? `<img class="logo" src="${esc(src)}" width="${size}" height="${size}" alt="" loading="lazy" onerror="this.remove()">` : '';
 }
-function saveLocs(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(state.locs)); } catch(e){} }
+function saveLocs(){
+  let ok = false;
+  try { const v = JSON.stringify(state.locs); localStorage.setItem(STORE_KEY, v); ok = localStorage.getItem(STORE_KEY) === v; } catch(e){}
+  storageWarn(!ok);
+}
+function storageWarn(show){
+  let b = document.getElementById('storeWarn');
+  if (!show) { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement('div'); b.id = 'storeWarn';
+  b.style.cssText = 'background:#4a2a10;color:#ffd9b0;padding:8px 20px;font-size:13px';
+  b.textContent = "This browser isn't keeping your saved locations (private browsing or an in-app browser?). Open the page in Chrome or Safari directly, or ask Claude to add your locations to the page itself.";
+  document.querySelector('header').after(b);
+}
+// ask the browser not to clear this site's storage when space is low
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const $ = s => document.querySelector(s);
 const fmtIn = v => v==null || isNaN(v) ? '—' : (v<0.05 ? '0' : v<10 ? v.toFixed(1) : Math.round(v).toString()) + '″';
@@ -1034,6 +1065,7 @@ $('#refresh').onclick = () => loadAll(true);
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderDetail, 200); });
 document.addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
 
+try { localStorage.setItem('snowwx.test','1'); if (localStorage.getItem('snowwx.test') !== '1') storageWarn(true); } catch(e){ storageWarn(true); }
 loadAll(false);
 </script>
 </body>
