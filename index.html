@@ -112,6 +112,27 @@
   .tl-top .nav{margin-left:auto;display:flex;gap:6px}
   .tl-top .nav button{min-width:44px}
   .status{font-size:12px;color:var(--muted);margin-top:8px;min-height:18px}
+  .lc .mini{display:none;font-size:13px;margin-top:4px;white-space:nowrap}
+  @media (max-width: 640px){
+    header{padding:10px 12px;gap:8px} header h1{font-size:16px;width:100%}
+    header label{font-size:12px} header select{max-width:46vw}
+    main{padding:10px 10px 30px}
+    /* locations collapse into one swipeable row of compact chips */
+    #cards{display:flex;overflow-x:auto;gap:8px;margin:0 -10px 12px;padding:2px 10px 6px;scroll-snap-type:x proximity}
+    .lc{flex:0 0 auto;padding:8px 12px;scroll-snap-align:start;max-width:210px}
+    .lc .row,.lc .tot,.lc .el,.lc .foot,.lc .x{display:none}
+    .lc .mini{display:block}
+    .lc .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .lc .nmrow{padding-right:0}
+    .lc.add{min-height:0;font-size:14px} .lc.add .addtxt{display:none}
+    .panel{padding:12px}
+    .dhead h2{font-size:19px}
+    .now{margin-left:0;gap:12px} .now .big{font-size:32px}
+    .tlt th,.tlt td{font-size:12px}
+    .weeks{flex-wrap:nowrap;overflow-x:auto;margin-left:-2px;padding-bottom:4px} .weeks div{flex:none;min-width:88px;padding:6px 10px}
+    .legend{flex-wrap:wrap;gap:4px 12px}
+  }
+  .legend span{white-space:nowrap}
   footer{font-size:12px;color:var(--faint);text-align:center;padding:10px 20px 30px}
   footer a{color:var(--muted)}
 </style>
@@ -259,7 +280,7 @@ async function pointElevationFt(lat, lon){
   const j = await r.json(); const m = j.elevation?.[0];
   return m == null ? null : Math.round(m * FT_PER_M);
 }
-const SLOT = 66, FIRST = 112; // timeline column widths (px)
+const SLOT = 66; let FIRST = 112; // timeline column widths (px)
 const STORE_KEY = 'snowwx.locations.v1';
 const SEEN_KEY = 'snowwx.defaults.seen';
 const FT_PER_M = 3.28084;
@@ -351,6 +372,10 @@ const WMO = {
   95:['⛈️','Thunderstorm'],96:['⛈️','T-storm, hail'],99:['⛈️','T-storm, hail'],
 };
 const wmo = c => WMO[c] || ['·','—'];
+const uvLabel = u => u==null ? '' : u < 3 ? 'Low' : u < 6 ? 'Moderate' : u < 8 ? 'High' : u < 11 ? 'Very high' : 'Extreme';
+const fmtClock = t => { if (!t) return '—'; const [h,m] = t.slice(11,16).split(':').map(Number); return `${(h%12)||12}:${String(m).padStart(2,'0')}${h<12?'a':'p'}`; };
+// arrow shows where the wind is blowing TO (direction is where it comes from)
+const windArrow = d => d==null ? '' : `<span style="display:inline-block;transform:rotate(${(d+180)%360}deg)" aria-hidden="true">↑</span>`;
 const compass = d => d==null ? '' : ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
 
 /* ------------------------------------------------------------------ */
@@ -363,8 +388,8 @@ async function fetchForecast(loc, model){
     longitude: Array(n).fill(loc.lon).join(','),
     elevation: loc.elevs.map(e => (e.ft / FT_PER_M).toFixed(0)).join(','),
     current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m',
-    hourly: 'temperature_2m,snowfall,precipitation,precipitation_probability,freezing_level_height,snow_depth,wind_speed_10m,wind_gusts_10m,weather_code',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant',
+    hourly: 'temperature_2m,snowfall,precipitation,precipitation_probability,freezing_level_height,snow_depth,wind_speed_10m,wind_gusts_10m,weather_code,uv_index',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,snowfall_sum,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset',
     timezone: 'auto', forecast_days: 16, past_days: 2,
     temperature_unit: 'fahrenheit', wind_speed_unit: 'mph', precipitation_unit: 'inch',
     models: model,
@@ -476,6 +501,7 @@ function analyze(r){
       date:d, code:D.weather_code[i], hi:D.temperature_2m_max[i], lo:D.temperature_2m_min[i],
       snow:dayTot(d), ratio:dayRatio(d), precip:D.precipitation_sum[i], pop:D.precipitation_probability_max?.[i],
       wind:D.wind_speed_10m_max[i], gust:D.wind_gusts_10m_max[i], dir:D.wind_direction_10m_dominant[i],
+      fhi:D.apparent_temperature_max?.[i], flo:D.apparent_temperature_min?.[i], uv:D.uv_index_max?.[i], sunrise:D.sunrise?.[i], sunset:D.sunset?.[i],
       daySnow, nightSnow, snowLevel, hasPrecip: fl.length>0,
     });
   });
@@ -489,7 +515,7 @@ function analyze(r){
 
   return {
     cur: r.current || {}, totals, days, hours,
-    depth: depthToIn(H.snow_depth?.[ci], hu.snow_depth),
+    depth: depthToIn(H.snow_depth?.[ci], hu.snow_depth), uvNow: H.uv_index?.[ci],
     flNow: heightToFt(H.freezing_level_height?.[ci], hu.freezing_level_height),
     modelElevFt: r.elevation!=null ? r.elevation*FT_PER_M : null,
   };
@@ -645,14 +671,16 @@ function renderCards(){
       const [ic, tx] = wmo(a.cur.weather_code);
       body = `<div class="row"><span class="tmp">${fmtT(a.cur.temperature_2m)}</span><span style="font-size:20px">${ic}</span><span class="muted" style="font-size:12px">${esc(tx)}</span></div>
         <div class="tot"><div><b>${fmtIn(a.totals.n24)}</b><span>Next 24h</span></div><div><b>${fmtIn(a.totals.n5)}</b><span>5 days</span></div><div><b>${fmtIn(a.totals.n10)}</b><span>10 days</span></div></div>
-        ${loc.elevs.length>1 ? `<div class="faint" style="font-size:11px;margin-top:5px">Totals at ${esc(el.label)} (${fmtFt(el.ft)})</div>` : ''}`;
+        <div class="mini"><b>${fmtT(a.cur.temperature_2m)}</b> ${ic} · <b>${fmtIn(a.totals.n24)}</b> <span class="muted">next 24h</span></div>
+        ${loc.elevs.length>1 ? `<div class="faint foot" style="font-size:11px;margin-top:5px">Totals at ${esc(el.label)} (${fmtFt(el.ft)})</div>` : ''}`;
     }
     h += `<div class="lc ${loc.id===state.selId?'sel':''}" data-id="${esc(loc.id)}">
       <button class="x" title="Remove" data-del="${esc(loc.id)}">×</button>
       <div class="nmrow">${logoHtml(loc, 26)}<div><div class="nm">${esc(loc.name)}</div><div class="el">${elevTxt}</div></div></div>${body}</div>`;
   }
-  h += `<div class="lc add" id="addLoc">＋ Add location</div>`;
+  h += `<div class="lc add" id="addLoc">＋ Add<span class="addtxt"> location</span></div>`;
   $('#cards').innerHTML = h;
+  if (matchMedia('(max-width: 640px)').matches) { const c = $('#cards'), sel = c.querySelector('.lc.sel'); if (sel) c.scrollLeft = sel.offsetLeft - 12; }
 }
 
 function renderDetail(){
@@ -676,7 +704,9 @@ function renderDetail(){
     <div class="now">
       <div style="font-size:38px">${ic}</div>
       <div><div class="big">${fmtT(a.cur.temperature_2m)}</div><div class="muted" style="font-size:12px">${esc(tx)} · feels ${fmtT(a.cur.apparent_temperature)}</div></div>
+      <div class="kv">Today <b>${fmtT(a.days[0]?.hi)} / ${fmtT(a.days[0]?.lo)}</b><br>Feels <b>${fmtT(a.days[0]?.fhi)} / ${fmtT(a.days[0]?.flo)}</b></div>
       <div class="kv">Wind <b>${Math.round(a.cur.wind_speed_10m??0)} mph ${compass(a.cur.wind_direction_10m)}</b><br>Gusts <b>${Math.round(a.cur.wind_gusts_10m??0)} mph</b></div>
+      <div class="kv">UV now <b>${a.uvNow==null?'—':Math.round(a.uvNow)}</b> · today <b>${a.days[0]?.uv==null?'—':Math.round(a.days[0].uv)+' '+uvLabel(a.days[0].uv)}</b><br>Humidity <b>${a.cur.relative_humidity_2m==null?'—':a.cur.relative_humidity_2m+'%'}</b></div>
       <div class="kv">Snow depth (model) <b>${a.depth==null?'—':fmtIn(a.depth)}</b><br>Freezing level <b>${fmtFt(a.flNow)}</b></div>
     </div></div></div>`;
 
@@ -758,6 +788,34 @@ function timelineSvgs(tl, h){
   return {axis: axis + '</svg>', chart: s + '</svg>'};
 }
 
+/* daily high/low range bars, same columns as the snow chart */
+function tempSvgs(tl, h){
+  const pad = {t:18, b:18}, ph = h - pad.t - pad.b, W = tl.length * SLOT, bw = 10;
+  const his = tl.map(d=>d.hi).filter(v=>v!=null), los = tl.map(d=>d.lo).filter(v=>v!=null);
+  let lo = Math.min(...los, 32), hi = Math.max(...his, 32);
+  const {step} = niceScale(Math.max(10, hi-lo), 3);
+  lo = Math.floor(lo/step)*step; hi = Math.ceil(hi/step)*step; if (hi === lo) hi = lo + step;
+  const Y = v => pad.t + ph - ((v-lo)/(hi-lo))*ph;
+  let axis = `<svg width="${FIRST}" height="${h}" style="display:block">`, s = `<svg width="${W}" height="${h}" style="display:block">`;
+  tl.forEach((d,i) => { if (isWeekend(d.date)) s += `<rect x="${i*SLOT}" y="0" width="${SLOT}" height="${h}" fill="rgba(255,255,255,.03)"/>`; });
+  for (let v=lo; v<=hi+1e-9; v+=step){
+    s += `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/>`;
+    axis += `<text x="${FIRST-8}" y="${Y(v)+4}" text-anchor="end">${Math.round(v)}°</text>`;
+  }
+  s += `<line x1="0" x2="${W}" y1="${Y(32)}" y2="${Y(32)}" stroke="var(--muted)" stroke-dasharray="4 4" opacity=".6"/>`;
+  axis += `<text x="4" y="${h-4}" style="font-size:11px;fill:var(--muted)">High / low</text>`;
+  tl.forEach((d,i) => {
+    if (d.hi == null || d.lo == null) return;
+    const cx = i*SLOT + SLOT/2, y1 = Y(d.hi), y2 = Y(d.lo), hgt = Math.max(bw, y2 - y1);
+    s += `<rect x="${cx-bw/2}" y="${y1}" width="${bw}" height="${hgt}" rx="${bw/2}" fill="var(--temp)" ${d.kind==='ens'?'fill-opacity=".45"':''}/>`;
+    s += `<text class="lbl" x="${cx}" y="${y1-5}" text-anchor="middle">${fmtT(d.hi)}</text>`;
+    s += `<text x="${cx}" y="${y1+hgt+13}" text-anchor="middle">${fmtT(d.lo)}</text>`;
+    const tip = `<b>${dayLabel(d.date)}</b>${d.kind==='ens'?' · long-range outlook':''}<br>High <b>${fmtT(d.hi)}</b> · Low <b>${fmtT(d.lo)}</b>${d.fhi!=null?`<br>Feels like ${fmtT(d.fhi)} / ${fmtT(d.flo)}`:''}`;
+    s += `<rect class="hit" x="${i*SLOT}" y="0" width="${SLOT}" height="${h}" data-tip="${esc(tip)}"/>`;
+  });
+  return {axis: axis + '</svg>', chart: s + '</svg>'};
+}
+
 function renderTimeline(loc, ei, a, status){
   const panel = document.getElementById('tlPanel'); if (!panel) return;
   const el = loc.elevs[ei];
@@ -766,8 +824,10 @@ function renderTimeline(loc, ei, a, status){
   if (!tl.length) { panel.innerHTML = `<div class="msg">No daily data.</div>`; return; }
   const nDet = tl.filter(d=>d.kind==='det').length;
   const weeks = []; for (let i=0;i<tl.length;i+=7) weeks.push(tl.slice(i,i+7));
+  FIRST = matchMedia('(max-width: 640px)').matches ? 84 : 112;
   const W = tl.length * SLOT;
   const {axis, chart} = timelineSvgs(tl, 230);
+  const tc = tempSvgs(tl, 150);
   const cls = (d,i) => [isWeekend(d.date)?'we':'', d.kind==='ens'?'ens':'', d.kind==='ens'&&tl[i-1]?.kind==='det'?'first':''].join(' ');
   const row = (label, fDet, fEns) => `<tr><td>${label}</td>${tl.map((d,i)=>`<td class="${cls(d,i)}">${d.kind==='det'?fDet(d):(fEns?fEns(d):'<span class="faint">—</span>')}</td>`).join('')}</tr>`;
   const sn = v => `<b style="color:${(v||0)>=0.05?'var(--text)':'var(--faint)'}">${fmtIn(v)}</b>`;
@@ -782,16 +842,19 @@ function renderTimeline(loc, ei, a, status){
       <table class="tlt" style="width:${FIRST+W}px"><colgroup><col style="width:${FIRST}px">${tl.map(()=>`<col style="width:${SLOT}px">`).join('')}</colgroup>
         <tr><th></th>${tl.map((d,i)=>{const [wd, md] = dayLabel(d.date).split(', '); return `<th class="${cls(d,i)}">${esc(wd)}<small>${esc(md)}</small></th>`;}).join('')}</tr>
         ${row('', d=>`<span class="ico" title="${esc(wmo(d.code)[1])}">${wmo(d.code)[0]}</span>`, () => `<span class="faint" style="font-size:11px">outlook</span>`)}
-        ${row('High', d=>`<b>${fmtT(d.hi)}</b>`, d=>fmtT(d.hi))}
-        ${row('Low', d=>`<span class="muted">${fmtT(d.lo)}</span>`, d=>fmtT(d.lo))}
+        <tr><td style="padding:0;vertical-align:top">${tc.axis}</td><td colspan="${tl.length}" style="padding:0">${tc.chart}</td></tr>
+        ${row('Feels like', d=>d.fhi==null?'—':`${fmtT(d.fhi)} <span class="muted">${fmtT(d.flo)}</span>`)}
         ${row('Snow (day)', d=>sn(d.daySnow ?? d.snow), d=>`<b>${fmtIn(d.total)}</b>`)}
         ${row('Snow (night)', d=>sn(d.daySnow==null?null:d.nightSnow), d=>`<span style="font-size:11px">${fmtIn(d.p10)}–${fmtIn(d.p90)}</span>`)}
-        ${row('Precip chance', d=>d.pop==null?'—':d.pop+'%', d=>`${Math.round(d.chance1*100)}%<span class="faint" style="font-size:10px"> 1″+</span>`)}
+        ${row('Precip %', d=>d.pop==null?'—':d.pop+'%', d=>`${Math.round(d.chance1*100)}%<span class="faint" style="font-size:10px"> 1″+</span>`)}
         ${row('Liquid', d=>d.precip==null?'—':d.precip.toFixed(2)+'″')}
         ${row('Snow ratio', d=>d.ratio==null?'<span class="faint">—</span>':Math.round(d.ratio)+':1')}
         ${row('Snow level', d=>d.snowLevel==null?'—':(d.hasPrecip?fmtFt(d.snowLevel):`<span class="faint">${fmtFt(d.snowLevel)}</span>`))}
-        ${row('Wind (mph)', d=>d.wind==null?'—':`${Math.round(d.wind)} <span class="muted">${compass(d.dir)}</span>`)}
-        ${row('Gusts (mph)', d=>d.gust==null?'—':Math.round(d.gust))}
+        ${row('Wind (mph)', d=>d.wind==null?'—':`<b>${Math.round(d.wind)}</b> <span class="muted" title="Wind from the ${compass(d.dir)}">${compass(d.dir)}</span>`)}
+        ${row('Gusts (mph)', d=>d.gust==null?'—':`<span style="color:${d.gust>=40?'var(--text)':'var(--muted)'}">${Math.round(d.gust)}</span>`)}
+        ${row('UV index', d=>d.uv==null?'—':`<b>${Math.round(d.uv)}</b> <span class="muted" style="font-size:10px">${uvLabel(d.uv)}</span>`)}
+        ${row('Sunrise', d=>`<span class="muted">${fmtClock(d.sunrise)}</span>`)}
+        ${row('Sunset', d=>`<span class="muted">${fmtClock(d.sunset)}</span>`)}
       </table>
     </div>
     <div class="status">${esc(status||'')}</div>`;
